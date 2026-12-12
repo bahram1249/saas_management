@@ -14,7 +14,9 @@ Let customers launch managed service templates without Docker knowledge: version
 
 ## Active work
 
-Stateless template marketplace is verified, including a real Redis template after fixing non-root execution (`runAsUser`). Remaining: sequence volumes before container creation for PostgreSQL/MinIO; generated credentials; startup-command support (MinIO); Node/NestJS/Next.js build integration (Phase 09); admin template UI; final stepper polish. SQL Server stays disabled until licensing is resolved. Local Mailpit delivery is verified; XFS VM E2E awaits image download (BLK-012).
+Stateless template marketplace is verified, including a real Redis template after fixing non-root execution (`runAsUser`). Remaining: sequence volumes before container creation for PostgreSQL/MinIO; generated credentials; startup-command support (MinIO); Node/NestJS/Next.js build integration (Phase 09); admin template UI; final stepper polish. SQL Server stays disabled until licensing is resolved.
+
+Local infrastructure is unblocked: a verified Ubuntu 24.04.5 arm64 image boots through Lima, offline APT/Docker provisioning passes, and real XFS quota/resize plus Docker/VM-restart persistence tests pass. Volume resize API/UI and reservation cleanup on failed creation are implemented. Protected paths, file browser/upload, service references and orphan cleanup remain. The builder VM reuses the same image and passes an offline BuildKit build. DNS/ACME, observability, backups and the payment simulator are still not implemented; cached images are not a substitute for those features. Email verification is implemented and passes API, Mailpit and browser E2E locally.
 
 ## Files of interest
 

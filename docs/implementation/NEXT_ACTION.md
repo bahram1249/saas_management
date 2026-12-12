@@ -8,11 +8,12 @@ Next task: **Database template sequencing + generated credentials**
 1. Sequence stateful template provisioning: create service + volume operations, wait for volume READY, then enqueue `CREATE_SERVICE`; handle failure/cleanup without orphans.
 2. Generate database credentials server-side, encrypt them, expose connection strings; never store plaintext in operation payloads.
 3. Add safe startup command support for MinIO/other images (allowlisted per template).
-4. Enable PostgreSQL and verify a real database service on a Linux loopback host; keep SQL Server/MinIO licensing/availability explicit.
-5. Node/NestJS/Next.js templates: wire to Phase 09 build engine when available; do not launch empty images.
-6. Add admin template UI and replace the two-step marketplace dialog with the polished stepper wizard.
-7. Complete Phase 07 remaining protected-path/file-browser/expansion/reference tasks and Linux-host volume→container E2E.
-8. Continue Phase 08 domains/TLS, then 09 deployments/CLI.
+4. Enable PostgreSQL and verify a real database service on the Linux VM; keep SQL Server/MinIO licensing/availability explicit.
+5. Enroll the VM agent against the host control plane and run a real `CREATE_VOLUME` → `CREATE_SERVICE` journey inside the VM (closes BLK-010).
+6. Complete Phase 07 orphan reconciliation, protected-path/file-browser/service-reference tasks.
+7. Wire the builder VM into the Phase 09 deployment engine (source upload, buildx, registry, rollback).
+8. Implement Phase 08 DNS/ACME locally (CoreDNS `.test` + Pebble), then observability, backups, payment simulator and security suites. Email verification is implemented and locally verified; production SMTP remains BLK-002.
+9. Add volume resize browser verification and offline-install verification (`pnpm install --offline`) to the E2E matrix.
 
 ## Verification commands
 
@@ -24,6 +25,11 @@ pnpm go:test
 pnpm lint
 node infrastructure/scripts/verify-ui.mjs
 node infrastructure/scripts/verify-services.mjs   # requires running agent + Docker
+pnpm infra:doctor
+ABARHOST_OFFLINE=1 pnpm infra:setup
+pnpm test:e2e:storage
+pnpm test:e2e:storage:persistence
+pnpm infra:cache:verify
 ```
 
 ## Do not

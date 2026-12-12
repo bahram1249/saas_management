@@ -14,6 +14,7 @@ Commands:
   prefetch pnpm                 Populate the pnpm store for offline installs.
   prefetch all                  apt + core images + pnpm.
   import lima-image <path>      Validate an Ubuntu cloud image and copy it into the cache.
+  fetch lima-image [url]        Resumable download into the cache, then verify the checksum.
   import image <tar>            docker load a previously exported image archive.
   verify                        Verify cached image archives and the Lima image checksum.
 
@@ -144,6 +145,51 @@ prefetch_pnpm() {
   ok "pnpm store ready: ${store}"
 }
 
+fetch_lima_image() {
+  local url="${1:-${ABARHOST_LIMA_IMAGE_URL:-https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-arm64.img}}"
+  local name dest part proxy
+  name="$(basename "${url%%\?*}")"
+  if [[ -z "$name" || "$name" == "/" ]]; then
+    fail "Cannot determine the image filename from ${url}"
+    exit 2
+  fi
+  mkdir -p "${ARTIFACT_CACHE}/images/lima"
+  dest="${ARTIFACT_CACHE}/images/lima/${name}"
+  part="${dest}.part"
+  proxy="$(proxy_url)"
+
+  if [[ -f "$dest" ]]; then
+    if validate_lima_image "$dest" >/dev/null 2>&1; then
+      ok "Cached image already verified: ${dest}"
+      return 0
+    fi
+    warn "Cached image failed verification; re-downloading it."
+    rm -f "$dest"
+  fi
+
+  info "Downloading (resumable) ${url}"
+  if [[ -f "$part" ]]; then
+    info "Resuming at $(du -h "$part" | awk '{print $1}')..."
+  fi
+  local -a args=(-fL --retry 5 --retry-delay 3 -C - -o "$part")
+  if [[ -n "$proxy" ]]; then
+    args+=(--proxy "$proxy")
+  fi
+  if ! curl "${args[@]}" "$url"; then
+    fail "Download failed. The partial file is kept for resume: ${part}"
+    fail "Retry: pnpm infra:cache:fetch lima-image ${url}"
+    exit 1
+  fi
+  mv "$part" "$dest"
+  if ! validate_lima_image "$dest"; then
+    fail "Downloaded image failed validation: ${dest}"
+    exit 1
+  fi
+  record_cache_entry lima lima-image "$(basename "$dest")" "$dest" "$LIMA_IMAGE_SHA256_ACTUAL"
+  ok "Image cached: ${dest}"
+  echo "Use it with: export LIMA_IMAGE_PATH=${dest}"
+}
+
 import_lima_image() {
   local source="${1:-}"
   if [[ -z "$source" ]]; then
@@ -272,6 +318,13 @@ case "$command" in
         prefetch_pnpm
         ;;
       *) fail "Unknown prefetch target: $target"; usage; exit 2 ;;
+    esac
+    ;;
+  fetch)
+    kind="${1:-}"
+    case "$kind" in
+      lima-image) fetch_lima_image "${2:-}" ;;
+      *) fail "Unknown fetch kind: $kind"; usage; exit 2 ;;
     esac
     ;;
   import)

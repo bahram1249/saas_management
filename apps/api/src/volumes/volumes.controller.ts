@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { VolumesService } from './volumes.service';
-import { AttachVolumeDto, CreateVolumeDto } from './volumes.dto';
+import { AttachVolumeDto, CreateVolumeDto, ResizeVolumeDto } from './volumes.dto';
 import { WorkspaceAccessGuard } from '../common/workspace-access.guard';
 import { MinRole } from '../common/decorators/min-role.decorator';
 import { CurrentAuth, CurrentWorkspace } from '../common/decorators/current.decorators';
@@ -26,6 +26,17 @@ export class VolumesController {
     @Body() dto: CreateVolumeDto,
   ) {
     return this.volumes.create({ userId: auth.user.id, workspaceId: workspace.id }, dto);
+  }
+
+  @MinRole('DEVELOPER')
+  @Post(':volumeId/resize')
+  resize(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentWorkspace() workspace: WorkspaceContext,
+    @Param('volumeId') volumeId: string,
+    @Body() dto: ResizeVolumeDto,
+  ) {
+    return this.volumes.resize({ userId: auth.user.id, workspaceId: workspace.id }, volumeId, dto);
   }
 
   @MinRole('DEVELOPER')

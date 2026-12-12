@@ -47,6 +47,13 @@ export class CreateVolumeDto {
   readOnly?: boolean;
 }
 
+export class ResizeVolumeDto {
+  @IsInt()
+  @Min(64)
+  @Max(1_048_576)
+  sizeMb!: number;
+}
+
 export class AttachVolumeDto {
   @IsString()
   @MinLength(1)

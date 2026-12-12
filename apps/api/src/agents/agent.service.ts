@@ -294,6 +294,7 @@ export class AgentService {
         type: true,
         targetType: true,
         targetId: true,
+        payload: true,
         errorCode: true,
         errorMessage: true,
       },
@@ -329,7 +330,13 @@ export class AgentService {
     });
     if (updated.count === 1) {
       await this.applyServiceResult(operation.type, operation.targetType, operation.targetId, dto);
-      await this.applyVolumeResult(operation.type, operation.targetType, operation.targetId, dto);
+      await this.applyVolumeResult(
+        operation.type,
+        operation.targetType,
+        operation.targetId,
+        operation.payload,
+        dto,
+      );
     }
     return this.operationView(operation.id);
   }
@@ -338,6 +345,7 @@ export class AgentService {
     type: string,
     targetType: string,
     volumeId: string | null,
+    payload: Prisma.JsonValue,
     dto: OperationResultDto,
   ): Promise<void> {
     if (targetType !== 'volume' || !volumeId) return;
@@ -346,28 +354,55 @@ export class AgentService {
       select: { id: true, serverId: true, sizeMb: true, status: true },
     });
     if (!volume) return;
+    const payloadRecord = payload as Record<string, unknown> | null;
+    const requestedSize = typeof payloadRecord?.sizeMb === 'number' ? payloadRecord.sizeMb : null;
+
     if (type === 'CREATE_VOLUME') {
-      await this.prisma.volume.update({
-        where: { id: volume.id },
-        data: { status: dto.status === 'SUCCEEDED' ? 'READY' : 'FAILED' },
-      });
+      if (dto.status !== 'SUCCEEDED') {
+        await this.prisma.volume.update({ where: { id: volume.id }, data: { status: 'FAILED' } });
+        await this.releaseDiskMb(volume.serverId, volume.sizeMb);
+        return;
+      }
+      await this.prisma.volume.update({ where: { id: volume.id }, data: { status: 'READY' } });
       return;
     }
+
+    if (type === 'RESIZE_VOLUME') {
+      if (dto.status === 'SUCCEEDED' && requestedSize && requestedSize > volume.sizeMb) {
+        await this.prisma.volume.update({
+          where: { id: volume.id },
+          data: { sizeMb: requestedSize, status: 'READY' },
+        });
+        return;
+      }
+      await this.prisma.volume.update({
+        where: { id: volume.id },
+        data: { status: 'READY' },
+      });
+      if (requestedSize && requestedSize > volume.sizeMb) {
+        await this.releaseDiskMb(volume.serverId, requestedSize - volume.sizeMb);
+      }
+      return;
+    }
+
     if (type === 'DELETE_VOLUME') {
       if (dto.status !== 'SUCCEEDED') {
         await this.prisma.volume.update({ where: { id: volume.id }, data: { status: 'FAILED' } });
         return;
       }
       await this.prisma.volume.delete({ where: { id: volume.id } }).catch(() => undefined);
-      if (volume.serverId) {
-        await this.prisma.infrastructureServer
-          .update({
-            where: { id: volume.serverId },
-            data: { reservedDiskMb: { decrement: volume.sizeMb } },
-          })
-          .catch(() => undefined);
-      }
+      await this.releaseDiskMb(volume.serverId, volume.sizeMb);
     }
+  }
+
+  private async releaseDiskMb(serverId: string | null, sizeMb: number): Promise<void> {
+    if (!serverId || sizeMb <= 0) return;
+    await this.prisma.infrastructureServer
+      .update({
+        where: { id: serverId },
+        data: { reservedDiskMb: { decrement: sizeMb } },
+      })
+      .catch(() => undefined);
   }
 
   private async applyServiceResult(

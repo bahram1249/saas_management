@@ -5,10 +5,16 @@ All notable changes to AbarHost. Format follows Keep a Changelog; versions follo
 ## [Unreleased]
 
 ### Added
+- Email verification: hashed single-use tokens (24 h), Persian/English RTL emails through Mailpit/SMTP, public verify endpoint, authenticated resend, unverified dashboard banner, `/verify-email` page, audit events, and API/Mailpit/browser E2E coverage.
+- Offline-first Lima provisioning with verified local Ubuntu arm64 images (`LIMA_IMAGE_PATH`), checksum/format/architecture validation, opt-in remote fallback, resumable `cache:fetch lima-image`, external `LIMA_HOME` support, and a reusable APT/ARM64-image/pnpm artifact cache with doctor reporting.
+- Build-time offline support: `ABARHOST_OFFLINE=1 infra:setup`, cached APT installs with `--no-download --no-upgrade`, rootful Docker 29.1.3 and BuildKit buildx 0.30.1 in the VM.
+- Optional `hosting-builder` VM using the same verified image, plus `infra:builder:start/stop/status/logs`; offline BuildKit `FROM scratch` build verified.
+- Volume resize API/UI, disk-reservation release on failed creation, real XFS resize test, and VM-restart persistence E2E (`test:e2e:storage:persistence`).
+- ADR-0013 and `docs/development/OFFLINE_ARTIFACTS.md` documenting the offline dependency matrix and trust model.
 - macOS-first local infrastructure: Lima runtime VM scripts, XFS project-quota backend and privileged storage tests, infra doctor/status/setup/reset commands, Mailpit profile, Mailpit-backed password-reset/invitation email with Persian RTL templates, `runAsUser` support for non-root templates, and a real Redis marketplace verification.
 - Phase 06 stateless marketplace: versioned templates, admin template APIs, seeded Redis/Nginx/PostgreSQL/Node/SQL Server/MinIO definitions, marketplace dialog with version/resources review, template-based service creation, licensing/deployment/storage gates, and browser verification with a real Redis container.
 
-- Phase 07 (in progress): scoped environment variables (project/environment/service), AES-256-GCM encryption, secret masking, .env import, config versioning, apply-changes operation that recreates the container with decrypted config fetched securely by the owning agent, service detail UI with configuration/apply/env management, and integration + browser tests. Volume quota enforcement remains blocked on a Linux storage host.
+- Phase 07 (in progress): scoped environment variables (project/environment/service), AES-256-GCM encryption, secret masking, .env import, config versioning, apply-changes operation that recreates the container with decrypted config fetched securely by the owning agent, service detail UI with configuration/apply/env management, and integration + browser tests. Volume quota enforcement is now verified on the Linux XFS VM; loopback-ext4 remains container-verified.
 
 - Phase 05 container lifecycle: agent Docker Engine client, policy validation, public image pull + digest tracking, hardened create/start/stop/restart/delete, service API with tenant guards, atomic capacity reservation/release, heartbeat reconciliation (running/exited/OOM/crash-loop), operation result hooks, image digest, custom-container UI with status/actions, failure reporting, project/environment soft-delete count fixes, environment cascade cleanup, and real Docker integration tests.
 

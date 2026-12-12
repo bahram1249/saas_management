@@ -61,6 +61,13 @@ export class ResetPasswordDto {
   password!: string;
 }
 
+export class VerifyEmailDto {
+  @IsString()
+  @MinLength(20)
+  @MaxLength(200)
+  token!: string;
+}
+
 export class UpdateProfileDto {
   @IsOptional()
   @Transform(trims)

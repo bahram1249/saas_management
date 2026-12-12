@@ -5,7 +5,7 @@ import { AuditService } from '../audit/audit.service';
 import { AppException, ErrorCodes } from '../common/app-exception';
 import { randomToken } from '../common/security';
 import { validMount } from './volumes.dto';
-import type { AttachVolumeDto, CreateVolumeDto } from './volumes.dto';
+import type { AttachVolumeDto, CreateVolumeDto, ResizeVolumeDto } from './volumes.dto';
 
 interface Actor {
   userId: string;
@@ -242,6 +242,103 @@ export class VolumesService {
       metadata: { serviceId },
     });
     return { ok: true };
+  }
+
+  async resize(actor: Actor, volumeId: string, dto: ResizeVolumeDto) {
+    const volume = await this.prisma.volume.findFirst({
+      where: { id: volumeId, workspaceId: actor.workspaceId },
+      select: {
+        id: true,
+        sizeMb: true,
+        status: true,
+        serviceId: true,
+        serverId: true,
+      },
+    });
+    if (!volume) throw new AppException(ErrorCodes.VOLUME_NOT_FOUND, 'Volume not found', 404);
+    if (volume.status !== 'READY') {
+      throw new AppException(ErrorCodes.CONFLICT, 'Volume is not ready', 409);
+    }
+    if (dto.sizeMb <= volume.sizeMb) {
+      throw new AppException(ErrorCodes.VALIDATION_FAILED, 'New size must be larger', 400);
+    }
+    if (volume.serviceId) {
+      throw new AppException(ErrorCodes.VOLUME_IN_USE, 'Detach the volume before resizing it', 409);
+    }
+    if (!volume.serverId) {
+      throw new AppException(ErrorCodes.VOLUME_NOT_FOUND, 'Volume has no server', 409);
+    }
+
+    const server = await this.prisma.infrastructureServer.findUnique({
+      where: { id: volume.serverId },
+      select: { id: true, status: true, diskMb: true, volumeQuotaBackend: true },
+    });
+    if (!server) throw new AppException(ErrorCodes.SERVER_NOT_FOUND, 'Server not found', 404);
+    if (
+      server.status !== 'ONLINE' ||
+      (server.volumeQuotaBackend !== 'loopback-ext4' && server.volumeQuotaBackend !== 'xfs-project')
+    ) {
+      throw new AppException(
+        ErrorCodes.QUOTA_UNSUPPORTED,
+        'This server cannot resize quota-backed volumes',
+        409,
+      );
+    }
+
+    const extraMb = dto.sizeMb - volume.sizeMb;
+    const reserved = await this.prisma.infrastructureServer.updateMany({
+      where: {
+        id: server.id,
+        status: 'ONLINE',
+        volumeQuotaBackend: { in: ['loopback-ext4', 'xfs-project'] },
+        reservedDiskMb: { lte: server.diskMb - extraMb },
+      },
+      data: { reservedDiskMb: { increment: extraMb } },
+    });
+    if (reserved.count !== 1) {
+      throw new AppException(ErrorCodes.NO_CAPACITY, 'Server has insufficient disk capacity', 409);
+    }
+
+    try {
+      const operation = await this.prisma.$transaction(async (tx) => {
+        await tx.volume.update({
+          where: { id: volume.id },
+          data: { status: 'EXPANDING' },
+        });
+        return tx.operation.create({
+          data: {
+            workspaceId: actor.workspaceId,
+            serverId: server.id,
+            actorUserId: actor.userId,
+            type: 'RESIZE_VOLUME',
+            status: 'PENDING',
+            targetType: 'volume',
+            targetId: volume.id,
+            idempotencyKey: `resize-volume:${volume.id}:${dto.sizeMb}:${Date.now()}`,
+            correlationId: randomToken(12),
+            payload: {
+              volumeId: volume.id,
+              workspaceId: actor.workspaceId,
+              previousSizeMb: volume.sizeMb,
+              sizeMb: dto.sizeMb,
+            } satisfies Prisma.InputJsonValue,
+          },
+          select: { id: true, type: true, status: true },
+        });
+      });
+      await this.audit.record({
+        workspaceId: actor.workspaceId,
+        actorUserId: actor.userId,
+        action: 'volume.resize_requested',
+        targetType: 'volume',
+        targetId: volume.id,
+        metadata: { previousSizeMb: volume.sizeMb, sizeMb: dto.sizeMb, operationId: operation.id },
+      });
+      return { ...operation, volumeId: volume.id };
+    } catch (error) {
+      await this.releaseDisk(server.id, extraMb);
+      throw error;
+    }
   }
 
   async remove(actor: Actor, volumeId: string) {

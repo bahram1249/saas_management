@@ -26,6 +26,7 @@ model User {
   memberships         Membership[]
   sessions            Session[]
   passwordResetTokens PasswordResetToken[]
+  emailVerificationTokens EmailVerificationToken[]
   invitationsSent     Invitation[]         @relation("InvitationInviter")
   apiTokens           ApiToken[]
   auditEvents         AuditEvent[]
@@ -33,6 +34,19 @@ model User {
   notifications       Notification[]
   paymentsRecorded    Payment[]            @relation("PaymentRecorder")
   workspacesCreated   Workspace[]          @relation("WorkspaceCreator")
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 model Session {

@@ -31,6 +31,8 @@ const EnvSchema = z.object({
   SMTP_PASSWORD: z.string().optional(),
   SMTP_SECURE: booleanFromEnv,
   MAIL_FROM: z.string().default('AbarHost <no-reply@abarhost.local>'),
+  EMAIL_VERIFICATION_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
+  DEV_EXPOSE_VERIFICATION_TOKEN: booleanFromEnv,
 });
 
 export type Env = z.infer<typeof EnvSchema>;

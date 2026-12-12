@@ -72,5 +72,5 @@ vm_sudo env \
   bash /tmp/provision-builder.sh
 
 ok "Builder VM ready: ${VM_NAME}"
-echo "  Stop it when idle: limactl stop ${VM_NAME}"
+echo "  Stop it when idle: pnpm infra:builder:stop"
 echo "  BuildKit: limactl shell ${VM_NAME} -- docker buildx version"

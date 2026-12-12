@@ -23,11 +23,16 @@ Only one heavyweight profile (`storage`, `build`, `observability`, `backup`) at 
 - Name: `hosting-runtime`
 - Driver: Lima `vz` (Apple virtualization)
 - 2 vCPU, 3 GiB RAM, 30 GiB disk
-- Template: Docker
-- XFS image: `/var/lib/abarhost/xfs.img`, 16–20 GiB sparse, mounted at `/var/lib/abarhost/volumes` with `prjquota`
-- Agent state: `/var/lib/abarhost-agent` (0600)
+- Base: verified Ubuntu 24.04.5 arm64 cloud image (`LIMA_IMAGE_PATH`)
+- Docker: Ubuntu `docker.io`, rootful, BuildKit/buildx installed from the APT cache
+- XFS image: `/var/lib/abarhost/xfs.img`, 16 GiB sparse, mounted at `/var/lib/abarhost/volumes` with `prjquota`
+- Agent state: `/var/lib/abarhost-agent` (systemd `StateDirectory`, 0700)
 - Docker data: VM-local ext4
 - No macOS home mount by default; no Docker socket exposed beyond the VM.
+- `LIMA_HOME` defaults to `~/.lima`; on this host it is set to
+  `/Volumes/bahram/lima` to keep multi-gigabyte VM disks off the system volume.
+- Builder: `hosting-builder` uses the same verified image (2 vCPU / 3 GiB /
+  40 GiB) and is started only when the runtime VM is stopped.
 
 Production equivalent: a real XFS filesystem mounted with `prjquota`, or the approved loopback ext4 backend. The platform never reformats physical disks automatically.
 
@@ -59,17 +64,31 @@ Production equivalent: a real XFS filesystem mounted with `prjquota`, or the app
 
 ## Current verified state
 
-- Mailpit profile starts locally; password-reset email verified via real SMTP and Mailpit API (fa RTL HTML, LTR reset link).
-- Loopback ext4 quota backend verified in a privileged Linux container (64MB volume; 80MB write rejected).
-- XFS backend/test implemented; real XFS mount E2E pending because the Lima image download is network-limited and Docker Desktop lacks XFS.
-- Runtime VM scripts are idempotent; VM creation is implemented but not yet verified end-to-end on this network.
+- Offline image provisioning: verified Ubuntu 24.04.5 arm64 image boots with
+  `vz`; QCOW2 format, aarch64, SHA-256 matches upstream.
+- Offline dependency install: `ABARHOST_OFFLINE=1 pnpm infra:setup` installed
+  APT packages, Docker 29.1.3 and BuildKit buildx 0.30.1 from the cache.
+- Real XFS project quota: `TestXFSProjectQuota` passed inside the VM
+  (64 MB limit rejected an 80 MB write; resize to 128 MB allowed the next write).
+- Persistence: `pnpm test:e2e:storage:persistence` mounted the XFS volume into a
+  real Redis container, restarted the VM, and verified both markers plus quota.
+- Workload images: redis/nginx/postgres/minio were saved as ARM64 tarballs,
+  loaded into the VM, and Redis ran with `--network none`.
+- Builder: same image, Docker/buildx provisioned offline, `FROM scratch`
+  BuildKit build passed.
+- Mailpit profile starts locally; password-reset email verified via real SMTP
+  and Mailpit API (fa RTL HTML, LTR reset link).
+- Loopback ext4 quota backend verified in a privileged Linux container (64 MB
+  volume; 80 MB write rejected).
+- APT/artifact cache inventory and network probes are reported by
+  `pnpm infra:doctor`.
 
 ## Local substitutes
 
 | Production dependency | Local substitute | Verified as |
 | --- | --- | --- |
-| Public DNS | CoreDNS `.test` zone | Local integration (planned) |
-| Let's Encrypt | Pebble | Local ACME simulator (planned) |
+| Public DNS | CoreDNS `.test` zone | Not implemented (planned Phase 08) |
+| Let's Encrypt | Pebble | Not implemented (planned Phase 08) |
 | Object storage backups | MinIO with separate credentials/volume | Local integration (planned) |
 | Payment gateway | Local gateway simulator | Simulator E2E only |
 | Transactional email | Mailpit SMTP/API | Local integration (planned) |

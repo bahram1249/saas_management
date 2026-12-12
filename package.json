@@ -35,7 +35,15 @@
     "infra:cache:prefetch": "bash infrastructure/scripts/local/cache.sh prefetch",
     "infra:cache:import": "bash infrastructure/scripts/local/cache.sh import",
     "infra:cache:verify": "bash infrastructure/scripts/local/cache.sh verify",
-    "infra:builder:setup": "bash infrastructure/scripts/local/setup-builder.sh"
+    "infra:builder:setup": "bash infrastructure/scripts/local/setup-builder.sh",
+    "test:e2e:storage:persistence": "bash infrastructure/scripts/local/test-storage-persistence.sh",
+    "infra:builder:start": "bash infrastructure/scripts/local/builder.sh start",
+    "infra:builder:stop": "bash infrastructure/scripts/local/builder.sh stop",
+    "infra:builder:status": "bash infrastructure/scripts/local/builder.sh status",
+    "infra:builder:logs": "bash infrastructure/scripts/local/builder.sh logs",
+    "infra:cache:fetch": "bash infrastructure/scripts/local/cache.sh fetch",
+    "test:e2e:email-verification": "bash infrastructure/scripts/local/test-email-verification.sh",
+    "test:e2e:email-verification:ui": "node infrastructure/scripts/verify-email-ui.mjs"
   },
   "devDependencies": {
     "concurrently": "9.2.1",

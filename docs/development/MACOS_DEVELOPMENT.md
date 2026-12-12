@@ -44,25 +44,61 @@ Do not run `hosting-builder`, observability and backup stacks simultaneously by 
 
 ```bash
 pnpm infra:doctor
-pnpm infra:setup            # create/start runtime VM + XFS dataset
+pnpm infra:setup            # create/start runtime VM + XFS dataset (offline-capable)
 pnpm infra:status
 pnpm infra:logs
 pnpm infra:stop
 pnpm infra:reset            # requires explicit confirmation
 
+pnpm infra:cache:status
+pnpm infra:cache:prefetch apt
+pnpm infra:cache:prefetch images core
+pnpm infra:cache:verify
+
+pnpm infra:builder:setup    # optional, one heavyweight VM at a time
+pnpm infra:builder:start
+pnpm infra:builder:stop
+
 pnpm test:e2e:storage
+pnpm test:e2e:storage:persistence
+pnpm test:e2e:notifications
 pnpm test:e2e:security
 pnpm test:e2e:local
 ```
+
+`LIMA_IMAGE_PATH` selects the verified Ubuntu image; `LIMA_HOME` may point at
+an external volume. Both can live in gitignored `.local/infra.env`, loaded by
+every `pnpm infra:*` script:
+
+```bash
+LIMA_HOME=/Volumes/bahram/lima
+LIMA_IMAGE_PATH=/Volumes/bahram/VM/noble-server-cloudimg-arm64.img
+```
+
+Direct `limactl` calls need `LIMA_HOME` in the environment. See
+[`OFFLINE_ARTIFACTS.md`](OFFLINE_ARTIFACTS.md) for the complete dependency and
+prefetch matrix.
 
 The runtime VM is disposable. Never treat its data as production data. The XFS image lives inside the VM ext4 root (`/var/lib/abarhost/xfs.img`), never on `/Users` shared folders.
 
 ## Current provisioning status
 
-- Lima VM definition and idempotent scripts implemented (`pnpm infra:setup`).
-- `hosting-runtime` image download is currently network-limited (~37 KB/s), so the VM/XFS E2E suite is `SKIPPED_WITH_REASON` until the image can be fetched or an offline Ubuntu arm64 cloud image is supplied.
+- `hosting-runtime` boots from the local Ubuntu 24.04.5 arm64 image; its SHA-256
+  matches the upstream `noble/current` SHA256SUMS. Offline setup is verified.
+- Runtime: Lima `vz`, 2 vCPU / 3 GiB / 30 GiB, rootful Docker 29.1.3, BuildKit
+  buildx 0.30.1, XFS loop dataset mounted with `prjquota`.
+- Real XFS quota, resize, Docker bind-mount persistence and VM-restart
+  persistence tests pass inside the VM (`pnpm test:e2e:storage`,
+  `pnpm test:e2e:storage:persistence`).
+- `hosting-builder` uses the same verified image and provisions Docker/buildx
+  offline; an offline `FROM scratch` BuildKit build passed. It is optional and
+  must not run alongside the runtime VM on the 8 GB host.
+- APT, xfsprogs, Docker, buildx and core ARM64 images are cached under
+  `.local/artifacts`; `ABARHOST_OFFLINE=1 pnpm infra:setup` passed.
 - Mailpit email transport is implemented and verified locally.
-- Docker Desktop kernel cannot mount XFS; the VM is required for XFS project-quota tests.
+- Docker Desktop's kernel cannot mount XFS; the VM remains required for XFS.
+- VM disks live under an external `LIMA_HOME` to avoid exhausting the macOS
+  system volume during image conversion.
 
 ## Current limitations
 
@@ -77,7 +113,9 @@ The runtime VM is disposable. Never treat its data as production data. The XFS i
 | Symptom | Fix |
 | --- | --- |
 | `limactl` not found | `brew install lima`; ensure `~/.local/bin` is on PATH |
-| VM fails to start | `limactl stop -f hosting-runtime`; inspect `~/.lima/hosting-runtime/` logs; ensure ≥8 GB free RAM |
+| VM fails to start | `LIMA_HOME=... limactl stop -f hosting-runtime`; inspect `$LIMA_HOME/hosting-runtime/` logs; ensure ≥8 GB free RAM |
+| `limactl` cannot find the VM | Export `LIMA_HOME`; scripts read it from `.local/infra.env` |
+| Disk full during image conversion | Put `LIMA_HOME` on the external volume; never recreate the VM to fix host disk pressure |
 | API unreachable from VM | confirm API listens on `0.0.0.0:4000`; test `limactl shell hosting-runtime -- curl -s http://host.lima.internal:4000/api/health` |
 | XFS mount fails | check kernel XFS support, loop devices, `prjquota`; run `pnpm infra:doctor` |
 | Quota not enforced | verify mount options include `prjquota`; run the storage Linux test inside the VM |

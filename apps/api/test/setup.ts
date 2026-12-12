@@ -9,6 +9,7 @@ if (!process.env.TEST_DATABASE_URL) {
 }
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 process.env.DEV_EXPOSE_RESET_TOKEN = 'true';
+process.env.DEV_EXPOSE_VERIFICATION_TOKEN = 'true';
 process.env.ENABLE_API_DOCS = 'false';
 process.env.PLATFORM_ALLOW_UNTRUSTED_WORKLOADS = 'false';
 process.env.MAIL_TRANSPORT = 'log';

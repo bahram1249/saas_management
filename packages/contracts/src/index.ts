@@ -9,6 +9,8 @@ export interface User {
   locale: Locale | string;
   timezone: string;
   isPlatformAdmin: boolean;
+  emailVerified: boolean;
+  emailVerifiedAt: string | null;
   createdAt: string;
 }
 

@@ -147,4 +147,4 @@ A file, page, table or endpoint existing is not proof of a working feature.
 
 ## 14. Current state
 
-Phases 00–05 are complete and verified; Phase 06 (service marketplace) is next. Always verify actual state in `docs/implementation/PROGRESS.md` and the code before continuing.
+Phases 00–05 are complete and verified. Phase 06 (service marketplace) and Phase 07 (storage/config) are in progress. Local Lima/XFS storage, offline image/artifact provisioning and the optional builder VM are verified; see `docs/development/OFFLINE_ARTIFACTS.md`. DNS/ACME, observability, backups and billing are still not implemented; email verification is implemented and locally verified (production SMTP remains external). Always verify actual state in `docs/implementation/PROGRESS.md` and the code before continuing.

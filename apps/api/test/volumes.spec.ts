@@ -174,9 +174,44 @@ describe('Persistent volumes with quota backend', () => {
     ).expect(409);
     expect(attachedDelete.body.error.code).toBe('VOLUME_IN_USE');
 
+    const attachedResize = await post(
+      owner,
+      `/api/workspaces/${workspaceId}/volumes/${volumeId}/resize`,
+      { sizeMb: 2048 },
+    ).expect(409);
+    expect(attachedResize.body.error.code).toBe('VOLUME_IN_USE');
+
     await post(owner, `/api/workspaces/${workspaceId}/volumes/${volumeId}/detach`, {}).expect(201);
     const detached = await owner.get(`/api/workspaces/${workspaceId}/volumes`).expect(200);
     expect(detached.body.items[0].serviceId).toBeNull();
+
+    const resized = await post(owner, `/api/workspaces/${workspaceId}/volumes/${volumeId}/resize`, {
+      sizeMb: 2048,
+    }).expect(201);
+    expect(resized.body.type).toBe('RESIZE_VOLUME');
+    const resizeOp = await request(httpServer as never)
+      .get('/api/agent/operations/next')
+      .set(signature(agentCredential))
+      .expect(200);
+    expect(resizeOp.body.id).toBe(resized.body.id);
+    expect(resizeOp.body.type).toBe('RESIZE_VOLUME');
+    await request(httpServer as never)
+      .post(`/api/agent/operations/${resized.body.id}/result`)
+      .set(signature(agentCredential))
+      .send({ status: 'SUCCEEDED', result: { sizeMb: 2048 } })
+      .expect(200);
+    const grown = await owner.get(`/api/workspaces/${workspaceId}/volumes`).expect(200);
+    expect(grown.body.items[0].sizeMb).toBe(2048);
+    expect(grown.body.items[0].status).toBe('READY');
+    const expandedServer = await prisma.infrastructureServer.findUniqueOrThrow({
+      where: { id: serverId },
+    });
+    expect(expandedServer.reservedDiskMb).toBe(2048);
+
+    const shrink = await post(owner, `/api/workspaces/${workspaceId}/volumes/${volumeId}/resize`, {
+      sizeMb: 1024,
+    }).expect(400);
+    expect(shrink.body.error.code).toBe('VALIDATION_FAILED');
 
     const deletion = await del(owner, `/api/workspaces/${workspaceId}/volumes/${volumeId}`).expect(
       200,

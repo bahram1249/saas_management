@@ -7,6 +7,7 @@ Status taxonomy (never collapse into a single "done"):
 - `LOCAL_INTEGRATION_PASSED`
 - `LOCAL_E2E_PASSED`
 - `SIMULATOR_E2E_PASSED`
+- `PARTIAL`
 - `FAILED`
 - `SKIPPED_WITH_REASON`
 - `EXTERNAL_VERIFICATION_PENDING`
@@ -16,25 +17,34 @@ Status taxonomy (never collapse into a single "done"):
 
 | ID | Suite | Command | Environment | Status | Evidence / limitation |
 | --- | --- | --- | --- | --- | --- |
-| API-01 | Auth/tenancy/roles/tokens | `pnpm test:all` | macOS, PostgreSQL, Node 24 | LOCAL_INTEGRATION_PASSED | 29 API tests (see PROGRESS) |
+| API-01 | Auth/tenancy/roles/tokens/email | `pnpm test:all` | macOS, PostgreSQL, Node 24 | LOCAL_INTEGRATION_PASSED | 31 API tests + 1 worker test |
 | API-02 | Infrastructure/agent protocol | `pnpm --filter @abarhost/api test` | macOS + real Go agent | LOCAL_INTEGRATION_PASSED | enrollment/heartbeat/probe/replay/revoke |
 | CONT-01 | Container lifecycle | `node infrastructure/scripts/verify-services.mjs` | macOS Docker Desktop + Go agent | LOCAL_E2E_PASSED | real nginx container, limits inspected |
 | CONT-02 | Env config/apply | `node infrastructure/scripts/verify-config-ui.mjs` | macOS Docker Desktop | LOCAL_E2E_PASSED | container env mutated and verified |
 | TPL-01 | Marketplace (Redis) | `node infrastructure/scripts/verify-marketplace.mjs` | macOS Docker Desktop | LOCAL_E2E_PASSED | real Redis container from template |
-| STO-01 | Loopback ext4 quota | cross-compiled test in privileged Linux container | Docker Desktop kernel | LOCAL_INTEGRATION_PASSED | 64MB volume; 80MB write rejected |
-| STO-02 | XFS project quota | `test:e2e:storage` (VM) | hosting-runtime Lima XFS | SKIPPED_WITH_REASON | VM image download limited to ~37 KB/s; Docker Desktop kernel lacks XFS. Backend + test implemented. |
-| STO-03 | Volume container mount/persistence | storage E2E | Lima runtime VM | PENDING | depends on STO-02 + agent in VM |
+| STO-01 | Loopback ext4 quota | cross-compiled test in privileged Linux container | Docker Desktop kernel | LOCAL_INTEGRATION_PASSED | 64 MB volume; 80 MB write rejected |
+| STO-02 | XFS project quota | `pnpm test:e2e:storage` | hosting-runtime Lima XFS, Ubuntu 24.04.5 aarch64 | LOCAL_E2E_PASSED | real `/dev/loop0` mounted `prjquota`; 64 MB limit rejected 80 MB write |
+| STO-03 | Volume container mount | `pnpm test:e2e:storage:persistence` | Lima VM + rootful Docker | LOCAL_E2E_PASSED | XFS volume bind-mounted into Redis container; marker written and read |
+| STO-04 | Quota resize/invalid resize | `pnpm test:e2e:storage` + `apps/api/test/volumes.spec.ts` | Lima XFS + API integration | LOCAL_E2E_PASSED (resize) | 64→128 MB growth verified; out-of-range/shrink rejected; orphan cleanup remains PENDING |
+| STO-05 | Data persistence after VM restart | `pnpm test:e2e:storage:persistence` | Lima VM restart | LOCAL_E2E_PASSED | agent + container markers survived reboot; quota still enforced |
+| OFFLINE-01 | Local image validation/boot | `pnpm infra:doctor` + `ABARHOST_OFFLINE=1 pnpm infra:setup` | macOS arm64, Lima 2.2.1 | LOCAL_E2E_PASSED | QCOW2/aarch64/SHA-256 verified; SHA matches `noble/current` SHA256SUMS; guest boots |
+| OFFLINE-02 | APT offline install | `ABARHOST_OFFLINE=1 pnpm infra:setup` | Lima VM | LOCAL_E2E_PASSED | 70 cached `.deb` / 176 MB; Docker 29.1.3 + xfsprogs installed with `--no-download --no-upgrade` |
+| OFFLINE-03 | ARM64 image cache | `pnpm infra:cache:prefetch images core` + sync | macOS Docker + Lima | LOCAL_E2E_PASSED | redis/nginx/postgres/minio tarballs loaded; Redis ran with `--network none` |
+| OFFLINE-04 | Builder VM + BuildKit | `ABARHOST_OFFLINE=1 pnpm infra:builder:setup` | hosting-builder Lima VM | LOCAL_E2E_PASSED | buildx 0.30.1; offline `FROM scratch` `docker build` passed |
+| MAIL-01 | Mailpit delivery + Persian templates | `pnpm test:e2e:notifications` | macOS + Mailpit container | LOCAL_E2E_PASSED | password-reset email delivered; RTL HTML + LTR link asserted |
+| MAIL-02 | Invitation email | local Mailpit | production provider pending | IMPLEMENTED | invitation mail code wired; UI admin receives invite link as fallback |
+| MAIL-03 | Email verification | `pnpm test:e2e:email-verification` + `pnpm test:e2e:email-verification:ui` | macOS + Mailpit + Chrome | LOCAL_E2E_PASSED | RTL email, hashed single-use token, reused token 400, dashboard banner, resend and verified page; screenshots `/tmp/abarhost-verify/26-*`, `27-*` |
 | UI-01 | Platform browser journeys | `node infrastructure/scripts/verify-ui.mjs` | macOS Chrome prod build | LOCAL_E2E_PASSED | 27/27 |
 | UI-02 | Service lifecycle UI | `verify-services.mjs` | macOS | LOCAL_E2E_PASSED | 5/5 |
 | UI-03 | Config UI | `verify-config-ui.mjs` | macOS | LOCAL_E2E_PASSED | 3/3 |
 | UI-04 | Marketplace UI | `verify-marketplace.mjs` | macOS | LOCAL_E2E_PASSED | 1/1 |
+| UI-05 | Volume resize UI | customer service detail | macOS Chrome | IMPLEMENTED | resize dialog wired to API; browser check pending |
 
 ## Planned suites
 
 | ID | Scope | Local environment | External requirement |
 | --- | --- | --- | --- |
-| STO-04 | quota resize/invalid resize/orphan cleanup | Lima XFS | — |
-| STO-05 | data persistence after container/VM restart | Lima | — |
+| STO-06 | volume orphan cleanup/reconciliation | Lima XFS | — |
 | NET-01 | CoreDNS `.test` resolution | CoreDNS | — |
 | NET-02 | domain ownership verification | local API + CoreDNS | — |
 | NET-03 | ACME HTTP-01/DNS-01 issuance | Pebble + Traefik | — |
@@ -43,11 +53,12 @@ Status taxonomy (never collapse into a single "done"):
 | OBS-01 | Prometheus/Loki/Alloy metrics & logs isolation | observability profile | — |
 | BKP-01 | backup/restore/retention/recovery | backup MinIO | off-site production storage pending |
 | BILL-01 | payment simulator success/fail/cancel/dup callback | local simulator | real gateway sandbox pending |
-| MAIL-01 | Mailpit delivery + Persian templates | `pnpm test:e2e:notifications` | macOS + Mailpit container | LOCAL_E2E_PASSED | password-reset email delivered; RTL HTML + LTR link asserted |
-| MAIL-02 | Invitation email | local Mailpit | production provider pending | IMPLEMENTED | invitation mail code wired; UI admin receives invite link as fallback |
 | SEC-01 | traversal/SSRF/replay/tenant isolation/deps | local | production security assessment pending |
 | DR-01 | VM/agent/container failures and recovery | local | production RPO/RTO pending |
 
 ## Recording rules
 
-Every executed suite entry must include: command, environment, architecture, actual result, evidence path, limitations, and remaining external dependencies. A skipped test keeps its reason. Emulated AMD64 builds never count as native AMD64 verification.
+Every executed suite entry must include: command, environment, architecture,
+actual result, evidence path, limitations, and remaining external dependencies.
+A skipped test keeps its reason. Emulated AMD64 builds never count as native
+AMD64 verification.

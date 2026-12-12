@@ -36,6 +36,8 @@ function publicUser(user: User) {
     locale: user.locale,
     timezone: user.timezone,
     isPlatformAdmin: user.isPlatformAdmin,
+    emailVerified: user.emailVerifiedAt !== null,
+    emailVerifiedAt: user.emailVerifiedAt,
     createdAt: user.createdAt,
   };
 }
@@ -69,6 +71,7 @@ export class AuthService {
     user: ReturnType<typeof publicUser>;
     workspaces: unknown[];
     session: SessionResult;
+    devVerificationToken?: string;
   }> {
     const email = input.email.trim().toLowerCase();
     const existing = await this.prisma.user.findUnique({ where: { email }, select: { id: true } });
@@ -109,11 +112,107 @@ export class AuthService {
       requestId: meta.requestId,
     });
 
+    let devVerificationToken: string | undefined;
+    try {
+      devVerificationToken = await this.issueEmailVerification(user);
+    } catch (error) {
+      this.logger.warn(
+        `Could not send the verification email for ${email}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+
     return {
       user: publicUser(user),
       workspaces: [{ id: workspace.id, name: workspace.name, slug: workspace.slug, role: 'OWNER' }],
       session,
+      ...(devVerificationToken ? { devVerificationToken } : {}),
     };
+  }
+
+  private async issueEmailVerification(user: User): Promise<string | undefined> {
+    const token = randomToken(32);
+    const ttlHours = this.config.get<number>('EMAIL_VERIFICATION_TTL_HOURS') ?? 24;
+    await this.prisma.$transaction([
+      this.prisma.emailVerificationToken.deleteMany({
+        where: { userId: user.id, usedAt: null },
+      }),
+      this.prisma.emailVerificationToken.create({
+        data: {
+          userId: user.id,
+          tokenHash: sha256(token),
+          expiresAt: new Date(Date.now() + ttlHours * 60 * 60 * 1000),
+        },
+      }),
+    ]);
+    await this.mail.sendEmailVerification({
+      to: user.email,
+      name: user.name,
+      token,
+      locale: user.locale,
+    });
+    const expose = this.config.get<boolean>('DEV_EXPOSE_VERIFICATION_TOKEN') === true;
+    const isProduction = this.config.get<string>('NODE_ENV') === 'production';
+    if (expose && !isProduction) {
+      this.logger.warn(`Development email verification token for ${user.email}: ${token}`);
+      return token;
+    }
+    return undefined;
+  }
+
+  async resendEmailVerification(
+    userId: string,
+    meta: RequestMeta,
+  ): Promise<{ alreadyVerified: boolean; devVerificationToken?: string }> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw new AppException(ErrorCodes.UNAUTHENTICATED, 'User not found', 401);
+    if (user.emailVerifiedAt) return { alreadyVerified: true };
+    const devVerificationToken = await this.issueEmailVerification(user);
+    await this.audit.record({
+      actorUserId: user.id,
+      action: 'auth.email_verification_requested',
+      targetType: 'user',
+      targetId: user.id,
+      ipHash: meta.ipHash,
+      requestId: meta.requestId,
+    });
+    return {
+      alreadyVerified: false,
+      ...(devVerificationToken ? { devVerificationToken } : {}),
+    };
+  }
+
+  async verifyEmail(token: string): Promise<{ ok: true }> {
+    const record = await this.prisma.emailVerificationToken.findUnique({
+      where: { tokenHash: sha256(token) },
+      include: { user: true },
+    });
+    if (!record || record.usedAt || record.expiresAt.getTime() < Date.now()) {
+      throw new AppException(
+        ErrorCodes.EMAIL_VERIFICATION_INVALID,
+        'Verification link is invalid or expired',
+        400,
+      );
+    }
+    const now = new Date();
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: record.userId },
+        data: { emailVerifiedAt: record.user.emailVerifiedAt ?? now },
+      }),
+      this.prisma.emailVerificationToken.update({
+        where: { id: record.id },
+        data: { usedAt: now },
+      }),
+    ]);
+    await this.audit.record({
+      actorUserId: record.userId,
+      action: 'auth.email_verified',
+      targetType: 'user',
+      targetId: record.userId,
+    });
+    return { ok: true };
   }
 
   async login(

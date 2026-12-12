@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   KeyRound,
   Layers,
+  Maximize2,
   Play,
   Plus,
   RefreshCw,
@@ -106,6 +107,9 @@ export function ServiceDetailView({
   const [savingVolume, setSavingVolume] = useState(false);
   const [volumeActionId, setVolumeActionId] = useState<string | null>(null);
   const [deleteVolumeTarget, setDeleteVolumeTarget] = useState<Volume | null>(null);
+  const [resizeVolumeTarget, setResizeVolumeTarget] = useState<Volume | null>(null);
+  const [resizeSize, setResizeSize] = useState('');
+  const [resizing, setResizing] = useState(false);
   const quotaSupported =
     service.server?.volumeQuotaBackend === 'loopback-ext4' ||
     service.server?.volumeQuotaBackend === 'xfs-project';
@@ -150,7 +154,7 @@ export function ServiceDetailView({
   }, [service.id]);
 
   useEffect(() => {
-    if (!volumes.some((volume) => volume.status === 'CREATING' || volume.status === 'DELETING'))
+    if (!volumes.some((volume) => ['CREATING', 'DELETING', 'EXPANDING'].includes(volume.status)))
       return;
     const timer = window.setInterval(() => {
       void loadVolumes();
@@ -246,6 +250,27 @@ export function ServiceDetailView({
       setVolumeError(errorText(locale, error));
     } finally {
       setVolumeActionId(null);
+    }
+  }
+
+  async function resizeVolume() {
+    if (!resizeVolumeTarget) return;
+    setResizing(true);
+    setVolumeError(null);
+    try {
+      await browserApi.post(`/workspaces/${workspaceId}/volumes/${resizeVolumeTarget.id}/resize`, {
+        sizeMb: Number(resizeSize),
+      });
+      toast.success(t('serviceDetail.volumeResized'));
+      setResizeVolumeTarget(null);
+      window.setTimeout(() => {
+        void loadVolumes();
+        router.refresh();
+      }, 2500);
+    } catch (error) {
+      setVolumeError(errorText(locale, error));
+    } finally {
+      setResizing(false);
     }
   }
 
@@ -571,16 +596,30 @@ export function ServiceDetailView({
                           {t('serviceDetail.detachVolume')}
                         </Button>
                       ) : (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="text-danger hover:bg-danger-soft"
-                          disabled={volumeActionId === volume.id}
-                          onClick={() => setDeleteVolumeTarget(volume)}
-                        >
-                          <Trash2 />
-                          {t('serviceDetail.deleteVolume')}
-                        </Button>
+                        <>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={volumeActionId === volume.id || volume.status !== 'READY'}
+                            onClick={() => {
+                              setResizeVolumeTarget(volume);
+                              setResizeSize(String(volume.sizeMb * 2));
+                            }}
+                          >
+                            <Maximize2 />
+                            {t('serviceDetail.resizeVolume')}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="text-danger hover:bg-danger-soft"
+                            disabled={volumeActionId === volume.id}
+                            onClick={() => setDeleteVolumeTarget(volume)}
+                          >
+                            <Trash2 />
+                            {t('serviceDetail.deleteVolume')}
+                          </Button>
+                        </>
                       )}
                     </div>
                   ) : null}
@@ -746,6 +785,54 @@ export function ServiceDetailView({
               />
             </FormField>
           </div>
+        </form>
+      </Dialog>
+
+      <Dialog
+        open={resizeVolumeTarget !== null}
+        onClose={() => setResizeVolumeTarget(null)}
+        title={t('serviceDetail.resizeVolume')}
+        description={t('serviceDetail.resizeHint')}
+        closeLabel={t('common.close')}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setResizeVolumeTarget(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              type="submit"
+              form="resize-volume-form"
+              loading={resizing}
+              disabled={
+                !resizeVolumeTarget || Number(resizeSize) <= (resizeVolumeTarget?.sizeMb ?? 0)
+              }
+            >
+              {t('serviceDetail.resizeVolume')}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="resize-volume-form"
+          className="space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void resizeVolume();
+          }}
+        >
+          {volumeError ? <Alert variant="danger">{volumeError}</Alert> : null}
+          <FormField label={t('serviceDetail.volumeNewSize')} htmlFor="resize-volume-size" required>
+            <Input
+              id="resize-volume-size"
+              type="number"
+              min={resizeVolumeTarget ? resizeVolumeTarget.sizeMb + 1 : 64}
+              max={1048576}
+              value={resizeSize}
+              onChange={(event) => setResizeSize(event.target.value)}
+              dir="ltr"
+              required
+            />
+          </FormField>
         </form>
       </Dialog>
 

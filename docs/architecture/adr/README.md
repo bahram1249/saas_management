@@ -14,5 +14,6 @@
 | 0010 | Persian-first typed localization | Accepted |
 | 0011 | Tailwind 4 semantic tokens + logical properties | Accepted |
 | 0012 | Durable, idempotent operations | Accepted |
+| 0013 | Offline-first local VMs and a shared artifact cache | Accepted |
 
 New ADRs: copy the structure in any existing file. Superseding an ADR updates its status to `Superseded by ADR-XXXX` and links the replacement.

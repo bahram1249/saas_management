@@ -21,6 +21,7 @@ import {
   RegisterDto,
   ResetPasswordDto,
   UpdateProfileDto,
+  VerifyEmailDto,
 } from './auth.dto';
 import { Public } from '../common/decorators/public.decorator';
 import { CurrentAuth } from '../common/decorators/current.decorators';
@@ -72,7 +73,11 @@ export class AuthController {
   ) {
     const result = await this.authService.register(dto, metaFrom(request));
     this.setSessionCookie(response, result.session.token, result.session.expiresAt);
-    return { user: result.user, workspaces: result.workspaces };
+    return {
+      user: result.user,
+      workspaces: result.workspaces,
+      ...(result.devVerificationToken ? { devVerificationToken: result.devVerificationToken } : {}),
+    };
   }
 
   @Public()
@@ -121,6 +126,21 @@ export class AuthController {
   async forgotPassword(@Body() dto: ForgotPasswordDto, @Req() request: Request) {
     const result = await this.authService.requestPasswordReset(dto.email, metaFrom(request));
     return { ok: true, ...(result.devToken ? { devToken: result.devToken } : {}) };
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('verify-email')
+  @HttpCode(200)
+  async verifyEmail(@Body() dto: VerifyEmailDto) {
+    return this.authService.verifyEmail(dto.token);
+  }
+
+  @Post('resend-verification')
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  @HttpCode(202)
+  async resendVerification(@CurrentAuth() auth: AuthContext, @Req() request: Request) {
+    return this.authService.resendEmailVerification(auth.user.id, metaFrom(request));
   }
 
   @Public()

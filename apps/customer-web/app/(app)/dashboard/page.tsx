@@ -20,6 +20,7 @@ import {
 } from '@abarhost/localization';
 import { serverApi } from '@/lib/api';
 import { canManageMembers, getWorkspaceContext } from '@/lib/session';
+import { EmailVerificationBanner } from '@/components/email-verification-banner';
 
 function actionLabel(dictionary: Dictionary, action: string): string {
   return (
@@ -67,6 +68,8 @@ export default async function DashboardPage() {
           </>
         }
       />
+
+      {!me.user.emailVerified ? <EmailVerificationBanner email={me.user.email} /> : null}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard

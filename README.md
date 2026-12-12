@@ -4,7 +4,7 @@ Persian-first multi-tenant SaaS container hosting platform. Customers deploy app
 
 ## Status
 
-Phases 00–05 complete; Phase 06 stateless marketplace and Phase 07 env/config/loopback quotas in progress (docs, design system, foundation, SaaS core, infrastructure + agent protocol, real container lifecycle). See [`docs/implementation/PROGRESS.md`](docs/implementation/PROGRESS.md) for what is actually implemented and verified. Do not treat roadmap items as shipped features.
+Phases 00–05 complete; Phase 06 stateless marketplace and Phase 07 storage/config are in progress. Real XFS quota/resize, Docker/VM-restart persistence, offline Lima provisioning and an optional BuildKit builder VM are verified locally. See [`docs/implementation/PROGRESS.md`](docs/implementation/PROGRESS.md) for what is actually implemented and verified. Do not treat roadmap items as shipped features.
 
 ## Stack
 
@@ -47,7 +47,18 @@ pnpm lint           # lint
 pnpm db:migrate     # create/apply dev migration
 pnpm db:generate    # prisma client
 pnpm db:seed        # development seed
+
+# macOS local infrastructure (offline-capable)
+pnpm infra:doctor
+pnpm infra:cache:status
+pnpm infra:cache:prefetch apt
+pnpm infra:cache:prefetch images core
+LIMA_IMAGE_PATH=/absolute/path/noble-server-cloudimg-arm64.img pnpm infra:setup
+pnpm test:e2e:storage
+pnpm test:e2e:storage:persistence
 ```
+
+See [`docs/development/OFFLINE_ARTIFACTS.md`](docs/development/OFFLINE_ARTIFACTS.md) for image validation, the artifact cache, mirrors/proxies and the external `LIMA_HOME` setup.
 
 ## Security
 

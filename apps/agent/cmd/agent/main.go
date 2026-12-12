@@ -311,6 +311,8 @@ func execute(client *controlplane.Client, dockerClient *docker.Client, volumes *
 	switch operation.Type {
 	case "CREATE_VOLUME":
 		createVolume(ctx, client, volumes, operation)
+	case "RESIZE_VOLUME":
+		resizeVolume(ctx, client, volumes, operation)
 	case "DELETE_VOLUME":
 		deleteVolume(ctx, client, volumes, operation)
 	case "CREATE_SERVICE":
@@ -340,6 +342,25 @@ func createVolume(ctx context.Context, client *controlplane.Client, volumes *sto
 	report(client, operation.ID, "SUCCEEDED", map[string]any{
 		"volumeId":     volumeID,
 		"mountPath":    path,
+		"sizeMb":       sizeMB,
+		"quotaBackend": volumes.Backend(),
+	}, "", "")
+}
+
+func resizeVolume(ctx context.Context, client *controlplane.Client, volumes *storage.Manager, operation *controlplane.Operation) {
+	workspaceID := stringValue(operation.Payload, "workspaceId")
+	volumeID := stringValue(operation.Payload, "volumeId")
+	sizeMB := intValue(operation.Payload, "sizeMb")
+	if err := volumes.Resize(ctx, workspaceID, volumeID, sizeMB); err != nil {
+		code := "VOLUME_RESIZE_FAILED"
+		if errors.Is(err, storage.ErrUnsupported) {
+			code = "QUOTA_UNSUPPORTED"
+		}
+		report(client, operation.ID, "FAILED", nil, code, err.Error())
+		return
+	}
+	report(client, operation.ID, "SUCCEEDED", map[string]any{
+		"volumeId":     volumeID,
 		"sizeMb":       sizeMB,
 		"quotaBackend": volumes.Backend(),
 	}, "", "")

@@ -118,4 +118,64 @@ describe('Authentication & CSRF', () => {
     const me = await agent.get('/api/auth/me').expect(200);
     expect(me.body.user.email).toBe(email);
   });
+
+  it('verifies an email once with a hashed single-use token', async () => {
+    const email = uniqueEmail('verify');
+    const registered = await post(agent, '/api/auth/register', {
+      name: 'Verify',
+      email,
+      password: 'AbarHost!2345',
+    }).expect(201);
+    expect(registered.body.user.emailVerified).toBe(false);
+    expect(typeof registered.body.devVerificationToken).toBe('string');
+
+    const stored = await prisma.emailVerificationToken.findFirstOrThrow({
+      where: { user: { email } },
+    });
+    expect(stored.tokenHash).not.toBe(registered.body.devVerificationToken);
+    expect(stored.usedAt).toBeNull();
+
+    const meBefore = await agent.get('/api/auth/me').expect(200);
+    expect(meBefore.body.user.emailVerified).toBe(false);
+
+    const verified = await post(agent, '/api/auth/verify-email', {
+      token: registered.body.devVerificationToken,
+    }).expect(200);
+    expect(verified.body.ok).toBe(true);
+
+    const meAfter = await agent.get('/api/auth/me').expect(200);
+    expect(meAfter.body.user.emailVerified).toBe(true);
+
+    const reused = await post(agent, '/api/auth/verify-email', {
+      token: registered.body.devVerificationToken,
+    }).expect(400);
+    expect(reused.body.error.code).toBe('EMAIL_VERIFICATION_INVALID');
+
+    const resend = await post(agent, '/api/auth/resend-verification', {}).expect(202);
+    expect(resend.body.alreadyVerified).toBe(true);
+  });
+
+  it('rotates the verification token on resend and rejects unknown tokens', async () => {
+    const email = uniqueEmail('resend');
+    await post(agent, '/api/auth/register', {
+      name: 'Resend',
+      email,
+      password: 'AbarHost!2345',
+    }).expect(201);
+
+    const resend = await post(agent, '/api/auth/resend-verification', {}).expect(202);
+    expect(resend.body.alreadyVerified).toBe(false);
+    expect(typeof resend.body.devVerificationToken).toBe('string');
+    const active = await prisma.emailVerificationToken.findMany({
+      where: { user: { email }, usedAt: null },
+    });
+    expect(active).toHaveLength(1);
+
+    await post(agent, '/api/auth/verify-email', {
+      token: 'x'.repeat(40),
+    }).expect(400);
+    await post(agent, '/api/auth/verify-email', {
+      token: resend.body.devVerificationToken,
+    }).expect(200);
+  });
 });

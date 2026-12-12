@@ -1,6 +1,6 @@
 # Implementation Progress
 
-Last updated: 2026-12-12
+Last updated: 2026-12-13
 Current phase: **06 — Service Marketplace and Runtime Management (IN_PROGRESS)**
 
 Counts are derived from task checklists in `docs/implementation/phases/`. Do not round up. A phase marked COMPLETED has verified acceptance evidence in its phase file.
@@ -14,7 +14,7 @@ Counts are derived from task checklists in `docs/implementation/phases/`. Do not
 | 04 Infrastructure | COMPLETED | 12 | 12 | Real Go agent enrollment/heartbeat/probe/revoke; admin UI |
 | 05 Containers | COMPLETED | 9 | 10 | Real Docker lifecycle + limits + digest + failure/reconcile + UI; registry-credential scope deferred to 07 |
 | 06 Marketplace | IN_PROGRESS | 8 | 10 | Stateless templates + marketplace UI verified; DB/app templates deferred |
-| 07 Storage/Config | IN_PROGRESS | 6 | 11 | Env + loopback quota + volume API/UI verified; protected paths/file browser deferred |
+| 07 Storage/Config | IN_PROGRESS | 7 | 11 | Env + XFS/loopback quota + volume API/UI/resize + Docker/VM persistence verified; protected paths/file browser/orphan cleanup deferred |
 | 08 Networking/SSL | NOT_STARTED | 0 | 10 | — |
 | 09 Deployment/CLI | NOT_STARTED | 0 | 10 | — |
 | 10 Observability | NOT_STARTED | 0 | 10 | — |
@@ -27,24 +27,30 @@ Counts are derived from task checklists in `docs/implementation/phases/`. Do not
 | 17 Production Readiness | NOT_STARTED | 0 | 9 | — |
 | 18 Final Audit | NOT_STARTED | 0 | 7 | — |
 
-Overall: **79 / 194 tasks accepted** (40.7%). Percentages are task-count only.
+Overall: **80 / 194 tasks accepted** (41.2%). Percentages are task-count only.
 
 ## Verified in this session
 
 - Docs: Phases 00–05 tracked; 32 browser checks, 23 API tests, Go tests, worker test.
 - Phase 04: real Go agent enrolled against the API with a one-time token, heartbeat/capabilities, nonce replay rejection, admin probe operation executed by the agent and stored idempotently, revocation, timeout retry/failure, placement eligibility, admin servers UI.
-- API: 29 integration tests pass on `abarhost_test`.
+- API: 31 integration tests pass on `abarhost_test`.
 - Worker: cleanup/timeout job runtime verified against Redis.
 - Go: agent state/policy tests + CLI config/client tests; binaries build.
 - Builds: API, worker, customer, admin.
 - Browser: 27/27 platform + 5/5 container lifecycle + 3/3 config UI + 1/1 marketplace checks; screenshots `/tmp/abarhost-verify`.
-- Local infra: Mailpit email E2E PASS; loopback ext4 quota PASS; Lima XFS E2E SKIPPED (network-limited image download, Docker Desktop kernel lacks XFS); macOS doctor/setup/status scripts implemented.
+- Local infra: offline image provisioning PASS (Ubuntu 24.04.5 arm64, QCOW2, upstream SHA-256 match); `ABARHOST_OFFLINE=1 pnpm infra:setup` PASS with 70 cached APT packages, Docker 29.1.3 and XFS `prjquota`.
+- Storage E2E: real XFS quota + resize PASS (`pnpm test:e2e:storage`); Docker bind mount + VM-restart persistence PASS (`pnpm test:e2e:storage:persistence`); volume resize API/invalid-resize integration tests PASS.
+- Offline artifacts: core ARM64 images (redis/nginx/postgres/minio) cached and loaded; Redis ran with `--network none`. Builder VM reused the same image, provisioned Docker/buildx offline, and completed a `FROM scratch` BuildKit build.
+- Local infra relocated to external `LIMA_HOME` after system-volume exhaustion; existing runtime VM and XFS data preserved.
 - API: 29 integration tests; Mailpit password-reset email verified (fa RTL + LTR link).
+- Builder controls: `infra:builder:start/stop/status/logs` added.
 - Health: `/api/health` ok/db up; OpenAPI served.
+- Email verification browser E2E: unverified banner → resend → Mailpit RTL email → verify page → banner removed; no console errors (`/tmp/abarhost-verify/26-*`, `27-*`).
+- Local storage persistence: XFS agent marker + container marker survived a real Lima VM reboot; quota enforcement remained active.
 
 ## Not yet implemented (do not claim)
 
-Service marketplace, volumes/quota, domains/TLS, deployments/CLI, logs/terminal/metrics, notifications, backups, shared services, billing, full admin, advanced features, production hardening. (Core custom-container lifecycle, encrypted env config, stateless templates, and local Mailpit delivery are implemented.)
+Domains/TLS, deployments/CLI build engine, logs/terminal/metrics, observability stack, backups, shared services, billing/payment simulator, full admin, advanced features, production hardening. Volume quota/resize/storage UI, encrypted env config, stateless templates, Linux VM storage E2E and local Mailpit delivery are implemented. Protected paths, file browser/upload, service references and orphan cleanup remain open. (Do not claim DNS/ACME or observability from cached images alone.)
 
 ## Verification environment
 

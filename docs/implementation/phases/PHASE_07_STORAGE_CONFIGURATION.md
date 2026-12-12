@@ -22,17 +22,17 @@ Docker volume labels are not quota enforcement; use filesystem quotas/loopback w
 
 - [x] TASK-07-001 Volume model, provisioning and attach/detach
 - [x] TASK-07-002 Filesystem quota enforcement and usage reporting
-- [ ] TASK-07-003 Expansion and deletion safety
+- [x] TASK-07-003 Expansion and deletion safety
 - [ ] TASK-07-004 Protected paths and .hostingignore enforcement
 - [ ] TASK-07-005 File browser/upload/download with path safety
 - [x] TASK-07-006 Scoped env vars and secret encryption
 - [x] TASK-07-007 .env import, bulk editing and masking
 - [x] TASK-07-008 Config revisions and apply/restart
 - [ ] TASK-07-009 Service references and connection strings
-- [x] TASK-07-010 Storage UI and confirmation flows — ENV UI completed; storage UI placeholder until quota backend API
+- [x] TASK-07-010 Storage UI and confirmation flows — volume create/detach/delete/resize, quota states and confirmations
 - [ ] TASK-07-011 Quota/protection/secret tests — env encryption/precedence/apply tests pass; quota/protection blocked on Linux host
 
-Task progress: 6/11 completed (protected-path enforcement deferred to Phase 09; file browser/references/expansion deferred).
+Task progress: 7/11 completed (protected paths and file browser deferred; service references deferred; orphan reconciliation remains part of TASK-07-011).
 
 ## UI/UX Requirements
 
@@ -65,20 +65,22 @@ Quota tests on real filesystem; archive traversal; env apply integration; UI sta
 - Apply-changes flow verified with real Docker: changing a service variable increments `configVersion`, `APPLY_CONFIG` is queued, agent fetches decrypted config over authenticated TLS (not stored in operation payload), recreates the container, and `appliedConfigVersion` updates. UI reached the synced state; container env confirmed (`UI_FLAG=enabled`).
 - Service detail UI with configuration pending/apply and variable management verified in the browser (3 checks, no console errors). Screenshots `/tmp/abarhost-verify/24-service-detail.png`, `25-service-config-applied.png`.
 - API suite: 25 integration tests pass (7 files), including variable encryption/masking/precedence/import/apply.
-- Volume quota enforcement not implemented yet: local Docker Desktop filesystem is unsupported, and real quota needs a Linux XFS/loopback host. Storage UI correctly reports unsupported instead of creating unquotaed volumes.
+- Volume quota enforcement verified on the Linux VM: real XFS mounted with `prjquota`; 64 MB volume rejected an 80 MB write; resize to 128 MB allowed the next write; data and quota survived a VM restart with the volume bind-mounted into a Redis container.
+- Volume resize API/UI implemented: growth only, requires a detached READY volume, reserves additional server disk atomically, queues `RESIZE_VOLUME`, and releases the reservation on failure. Smaller/out-of-range requests are rejected.
+- Failed `CREATE_VOLUME` results now release the reserved disk capacity instead of leaking it.
+- Offline provisioning verified: `ABARHOST_OFFLINE=1 pnpm infra:setup` installed cached APT packages, Docker and xfsprogs from the local artifact cache.
+- Storage UI now includes resize confirmation and polls `EXPANDING` volumes.
 
 ## Known Issues
 
-- Full Linux-host end-to-end volume mount into a customer container has not been executed on this macOS Docker Desktop host (loop mount namespace mismatch); the quota backend itself is verified in a privileged Linux container. Production verification remains Phase 17.
+- XFS quota/resize and Docker/VM-restart persistence are verified in the Linux VM. Loopback-ext4 quota is verified only in a privileged Linux container; online ext4 resize lacks a dedicated local test.
 - Protected-path enforcement is deferred to Phase 09 because no deployment file-overwrite path exists yet.
-- File browser/upload/download, volume expansion and service-reference variables are deferred to Phases 11/15.
+- File browser/upload/download, service references and orphan reconciliation are deferred to Phases 11/15 or the remaining Phase 07 task.
 - Agent must run as root for loop mounts; deployment docs updated.
-- Volume quota backend/provisioning and protected-path enforcement are not implemented; service detail storage section is intentionally a placeholder and reports unsupported.
 - Service reference variables (`REFERENCE`) are rejected with a stable error until service-reference resolution is implemented.
-- Agent-side protected path enforcement will be implemented with the volume/deployment file operations; no deployment overwrite path exists yet.
-- Applying config recreates the container; stateful volumes are not yet implemented, so this is only safe for stateless workloads today.
-- Real quota verification requires a Linux filesystem with project quotas (or an approved loopback backend); blocked locally (BLK-011).
+- Applying config recreates the container; attached volumes are reread by the new container, but live workload zero-downtime is not claimed.
+- The VM agent unit is installed but not yet enrolled against the control plane (BLK-010).
 
 ## Completion Summary
 
-Not complete.
+Not complete: 7/11 tasks. Protected paths, file browser/upload, service references and orphan reconciliation remain.

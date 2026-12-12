@@ -39,6 +39,18 @@ func TestLoopbackQuota(t *testing.T) {
 	if err := os.WriteFile(mountPath+"/too-big", big, 0o644); err == nil {
 		t.Fatalf("expected quota enforcement to reject an oversized write")
 	}
+	_ = os.Remove(mountPath + "/too-big")
+
+	if err := manager.Resize(ctx, "ws_test", "vol_test", 128); err != nil {
+		t.Fatalf("resize: %v", err)
+	}
+	grown := make([]byte, 80*1024*1024)
+	if err := os.WriteFile(mountPath+"/grown", grown, 0o644); err != nil {
+		t.Fatalf("write after resize: %v", err)
+	}
+	if err := manager.Resize(ctx, "ws_test", "vol_test", 32); err == nil {
+		t.Fatalf("expected an out-of-range resize to be rejected")
+	}
 	if err := manager.Remove(ctx, "ws_test", "vol_test"); err != nil {
 		t.Fatalf("remove: %v", err)
 	}

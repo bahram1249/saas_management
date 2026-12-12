@@ -118,6 +118,82 @@ func (m *Manager) Create(ctx context.Context, workspaceID, volumeID string, size
 	return nil
 }
 
+// Resize expands an existing volume. Shrinking is rejected because it could
+// destroy data; callers must explicitly delete and recreate storage instead.
+func (m *Manager) Resize(ctx context.Context, workspaceID, volumeID string, sizeMB int) error {
+	if sizeMB < 64 || sizeMB > 1_048_576 {
+		return fmt.Errorf("%w: size out of range", ErrInvalid)
+	}
+	mountPath, err := m.MountPath(workspaceID, volumeID)
+	if err != nil {
+		return err
+	}
+	backend := m.Backend()
+	if backend == "unsupported" {
+		return ErrUnsupported
+	}
+	if _, err := os.Stat(mountPath); errors.Is(err, os.ErrNotExist) {
+		return ErrNotFound
+	} else if err != nil {
+		return err
+	}
+
+	if backend == "xfs-project" {
+		mount := m.xfsMount()
+		if mount == "" {
+			return ErrUnsupported
+		}
+		projectID := projectIDFor(workspaceID, volumeID)
+		if err := run(ctx, "xfs_quota", "-x", "-c", fmt.Sprintf("limit -p bhard=%dm %d", sizeMB, projectID), mount); err != nil {
+			return fmt.Errorf("updating xfs quota limit: %w", err)
+		}
+		return os.Chmod(mountPath, 0o777)
+	}
+
+	if mounted, _ := isMounted(mountPath); mounted {
+		// ext4 supports online growth; resize the loop device backing the mount.
+		imagePath := mountPath + ".img"
+		info, err := os.Stat(imagePath)
+		if err != nil {
+			return err
+		}
+		currentMB := int(info.Size() / (1024 * 1024))
+		if sizeMB <= currentMB {
+			return fmt.Errorf("%w: shrinking is not supported", ErrInvalid)
+		}
+		if err := run(ctx, "fallocate", "-l", fmt.Sprintf("%dM", sizeMB), imagePath); err != nil {
+			return fmt.Errorf("expanding volume image: %w", err)
+		}
+		target := imagePath
+		if output, err := exec.Command("losetup", "-j", imagePath).Output(); err == nil {
+			if fields := strings.Fields(string(output)); len(fields) > 0 {
+				target = strings.TrimSuffix(fields[0], ":")
+			}
+		}
+		if err := run(ctx, "resize2fs", target); err != nil {
+			return fmt.Errorf("resizing ext4 filesystem: %w", err)
+		}
+		return nil
+	}
+
+	imagePath := mountPath + ".img"
+	info, err := os.Stat(imagePath)
+	if err != nil {
+		return err
+	}
+	currentMB := int(info.Size() / (1024 * 1024))
+	if sizeMB <= currentMB {
+		return fmt.Errorf("%w: shrinking is not supported", ErrInvalid)
+	}
+	if err := run(ctx, "fallocate", "-l", fmt.Sprintf("%dM", sizeMB), imagePath); err != nil {
+		return fmt.Errorf("expanding volume image: %w", err)
+	}
+	if err := run(ctx, "resize2fs", imagePath); err != nil {
+		return fmt.Errorf("resizing ext4 filesystem: %w", err)
+	}
+	return nil
+}
+
 func (m *Manager) Remove(ctx context.Context, workspaceID, volumeID string) error {
 	mountPath, err := m.MountPath(workspaceID, volumeID)
 	if err != nil {

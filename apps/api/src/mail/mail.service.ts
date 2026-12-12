@@ -64,6 +64,34 @@ export class MailService {
     }
   }
 
+  async sendEmailVerification(input: {
+    to: string;
+    name: string;
+    token: string;
+    locale?: string;
+  }): Promise<boolean> {
+    const base = this.config.get<string>('APP_URL') ?? 'http://localhost:3000';
+    const url = `${base}/verify-email?token=${encodeURIComponent(input.token)}`;
+    const fa = input.locale !== 'en';
+    const subject = fa ? 'تأیید ایمیل ابرهاست' : 'Verify your AbarHost email';
+    const text = fa
+      ? `سلام ${input.name}،\nبرای تأیید نشانی ایمیل این لینک را باز کنید:\n${url}\nاین لینک ۲۴ ساعت اعتبار دارد.`
+      : `Hello ${input.name},\nOpen this link to verify your email address:\n${url}\nThis link expires in 24 hours.`;
+    const html = emailShell({
+      fa,
+      title: fa ? 'تأیید ایمیل' : 'Verify your email',
+      body: fa
+        ? `${escapeHtml(input.name)} عزیز، برای فعال‌سازی کامل حساب روی دکمه زیر بزنید. این لینک ۲۴ ساعت اعتبار دارد.`
+        : `Hi ${escapeHtml(input.name)}, click below to fully activate your account. This link expires in 24 hours.`,
+      actionLabel: fa ? 'تأیید نشانی ایمیل' : 'Verify email address',
+      url,
+      footer: fa
+        ? 'اگر این حساب را نساخته‌اید، این ایمیل را نادیده بگیرید.'
+        : 'If you did not create this account, ignore this email.',
+    });
+    return this.send({ to: input.to, subject, text, html });
+  }
+
   async sendPasswordReset(input: {
     to: string;
     name: string;
