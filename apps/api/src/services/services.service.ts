@@ -27,6 +27,7 @@ const serviceSelect = {
   cpuMillicores: true,
   memoryMb: true,
   internalPort: true,
+  runAsUser: true,
   healthPath: true,
   publiclyExposed: true,
   containerId: true,
@@ -153,6 +154,7 @@ export class ServicesService {
             cpuMillicores: dto.cpuMillicores,
             memoryMb: dto.memoryMb,
             internalPort: dto.internalPort ?? null,
+            runAsUser: dto.runAsUser ?? null,
             healthPath: dto.healthPath ?? null,
           },
         });
@@ -227,6 +229,8 @@ export class ServicesService {
       cpuMillicores,
       memoryMb,
       internalPort: resolved.version.port ?? resolved.template.defaultPort ?? undefined,
+      runAsUser:
+        typeof resolved.schema.runAsUser === 'string' ? resolved.schema.runAsUser : undefined,
     });
     return {
       ...created,

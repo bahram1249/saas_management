@@ -24,6 +24,13 @@ const EnvSchema = z.object({
   ENABLE_API_DOCS: booleanFromEnv,
   PLATFORM_ALLOW_UNTRUSTED_WORKLOADS: booleanFromEnv,
   PLATFORM_BASE_DOMAINS: z.string().default('apps.abarhost.local'),
+  MAIL_TRANSPORT: z.enum(['log', 'smtp']).default('log'),
+  SMTP_HOST: z.string().default('localhost'),
+  SMTP_PORT: z.coerce.number().int().positive().default(1025),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASSWORD: z.string().optional(),
+  SMTP_SECURE: booleanFromEnv,
+  MAIL_FROM: z.string().default('AbarHost <no-reply@abarhost.local>'),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

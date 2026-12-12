@@ -35,7 +35,20 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: abarhost-mailpit
+    profiles: ["notifications"]
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    environment:
+      MP_MAX_MESSAGES: "500"
+    volumes:
+      - abarhost_mailpit:/data
 
 volumes:
   abarhost_pgdata:
   abarhost_redis:
+  abarhost_mailpit:

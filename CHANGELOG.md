@@ -5,6 +5,7 @@ All notable changes to AbarHost. Format follows Keep a Changelog; versions follo
 ## [Unreleased]
 
 ### Added
+- macOS-first local infrastructure: Lima runtime VM scripts, XFS project-quota backend and privileged storage tests, infra doctor/status/setup/reset commands, Mailpit profile, Mailpit-backed password-reset/invitation email with Persian RTL templates, `runAsUser` support for non-root templates, and a real Redis marketplace verification.
 - Phase 06 stateless marketplace: versioned templates, admin template APIs, seeded Redis/Nginx/PostgreSQL/Node/SQL Server/MinIO definitions, marketplace dialog with version/resources review, template-based service creation, licensing/deployment/storage gates, and browser verification with a real Redis container.
 
 - Phase 07 (in progress): scoped environment variables (project/environment/service), AES-256-GCM encryption, secret masking, .env import, config versioning, apply-changes operation that recreates the container with decrypted config fetched securely by the owning agent, service detail UI with configuration/apply/env management, and integration + browser tests. Volume quota enforcement remains blocked on a Linux storage host.

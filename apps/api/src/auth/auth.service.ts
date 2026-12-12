@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma, User, WorkspaceRole } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
+import { MailService } from '../mail/mail.service';
 import { PrismaService } from '../prisma/prisma.module';
 import { AppException, ErrorCodes } from '../common/app-exception';
 import {
@@ -48,6 +49,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly config: ConfigService,
+    private readonly mail: MailService,
   ) {}
 
   private get sessionTtlDays(): number {
@@ -263,6 +265,13 @@ export class AuthService {
         tokenHash: sha256(token),
         expiresAt: new Date(Date.now() + 30 * 60 * 1000),
       },
+    });
+
+    await this.mail.sendPasswordReset({
+      to: email,
+      name: user.name,
+      token,
+      locale: user.locale,
     });
 
     const expose = this.config.get<boolean>('DEV_EXPOSE_RESET_TOKEN') === true;

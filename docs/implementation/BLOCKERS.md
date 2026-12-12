@@ -16,6 +16,12 @@ Status updated 2026-12-12. A blocker is not a reason to mark work complete.
 | BLK-011 | Linux host end-to-end volume mount verification | Quota backend verified in a privileged Linux container, but macOS Docker Desktop cannot run the host agent loop-mount flow end to end | PARTIAL | Loopback-ext4 backend implemented/verified; run a full volume+container mount test on a Linux host during Phase 17. |
 | BLK-010 | Real Linux server host for agent integration | Enrollment/heartbeat/probe verified with a local darwin Go agent, not a production Linux host | OPEN | Provision a disposable Linux VM in Phase 17 (or before container work) to verify systemd, firewall, clock sync and Docker host setup. Never run destructive tests on production. |
 
+## Environment blockers
+
+| ID | Item | Impact | Status | Unblock |
+| --- | --- | --- | --- | --- |
+| BLK-012 | Lima/Ubuntu image download is network-limited (~37 KB/s) | XFS/VM E2E cannot run locally yet | OPEN | Supply an offline Ubuntu arm64 cloud image, improve network, or use a pre-provisioned Linux host. Docker Desktop kernel lacks XFS, so containers cannot substitute. |
+
 ## Deferred (tracked, not blockers)
 
 - Per-tenant private registry credentials (Phase 07/09); server-level Docker auth works today.

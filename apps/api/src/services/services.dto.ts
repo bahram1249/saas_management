@@ -53,4 +53,11 @@ export class CreateServiceDto {
   @MaxLength(200)
   @Matches(/^\/[A-Za-z0-9._~\-/?=&%]*$/, { message: 'healthPath must start with /' })
   healthPath?: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Za-z0-9_][A-Za-z0-9_-]{0,31}$/, {
+    message: 'runAsUser must be a user name or numeric uid',
+  })
+  runAsUser?: string;
 }

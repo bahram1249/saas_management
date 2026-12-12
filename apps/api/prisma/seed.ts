@@ -91,7 +91,7 @@ async function main(): Promise<void> {
       defaultCpuMillicores: 250,
       defaultMemoryMb: 256,
       defaultStorageMb: 0,
-      configSchema: {},
+      configSchema: { runAsUser: 'redis' },
       enabled: true,
     },
     {
@@ -204,7 +204,7 @@ async function main(): Promise<void> {
   for (const template of templates) {
     await prisma.serviceTemplate.upsert({
       where: { key: template.key },
-      update: {},
+      update: { configSchema: template.configSchema },
       create: template,
     });
   }

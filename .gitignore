@@ -12,3 +12,4 @@ apps/agent/abarhost-agent
 apps/cli/abarhost
 playwright-report
 test-results
+.local

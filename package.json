@@ -19,7 +19,18 @@
     "db:seed": "pnpm --filter @abarhost/api db:seed",
     "go:build": "cd apps/agent && go build ./... && cd ../cli && go build ./...",
     "go:test": "cd apps/agent && go test ./... && cd ../cli && go test ./...",
-    "test:all": "pnpm --filter @abarhost/api test && pnpm --filter @abarhost/worker test"
+    "test:all": "pnpm --filter @abarhost/api test && pnpm --filter @abarhost/worker test",
+    "infra:doctor": "bash infrastructure/scripts/local/doctor.sh",
+    "infra:setup": "bash infrastructure/scripts/local/setup.sh",
+    "infra:start": "bash infrastructure/scripts/local/start.sh",
+    "infra:stop": "bash infrastructure/scripts/local/stop.sh",
+    "infra:status": "bash infrastructure/scripts/local/status.sh",
+    "infra:logs": "bash infrastructure/scripts/local/logs.sh",
+    "infra:reset": "bash infrastructure/scripts/local/reset.sh",
+    "infra:agent:enroll": "bash infrastructure/scripts/local/enroll-agent.sh",
+    "test:e2e:storage": "bash infrastructure/scripts/local/test-storage.sh",
+    "test:e2e:notifications": "bash infrastructure/scripts/local/test-notifications.sh",
+    "infra:mailpit": "docker compose -f infrastructure/docker/compose.dev.yml --profile notifications up -d mailpit"
   },
   "devDependencies": {
     "concurrently": "9.2.1",

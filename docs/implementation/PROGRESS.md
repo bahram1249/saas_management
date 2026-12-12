@@ -38,11 +38,13 @@ Overall: **79 / 194 tasks accepted** (40.7%). Percentages are task-count only.
 - Go: agent state/policy tests + CLI config/client tests; binaries build.
 - Builds: API, worker, customer, admin.
 - Browser: 27/27 platform + 5/5 container lifecycle + 3/3 config UI + 1/1 marketplace checks; screenshots `/tmp/abarhost-verify`.
+- Local infra: Mailpit email E2E PASS; loopback ext4 quota PASS; Lima XFS E2E SKIPPED (network-limited image download, Docker Desktop kernel lacks XFS); macOS doctor/setup/status scripts implemented.
+- API: 29 integration tests; Mailpit password-reset email verified (fa RTL + LTR link).
 - Health: `/api/health` ok/db up; OpenAPI served.
 
 ## Not yet implemented (do not claim)
 
-Service marketplace, volumes/quota, domains/TLS, deployments/CLI, logs/terminal/metrics, notifications, backups, shared services, billing, full admin, advanced features, production hardening. (Core custom-container lifecycle and encrypted env config are implemented.)
+Service marketplace, volumes/quota, domains/TLS, deployments/CLI, logs/terminal/metrics, notifications, backups, shared services, billing, full admin, advanced features, production hardening. (Core custom-container lifecycle, encrypted env config, stateless templates, and local Mailpit delivery are implemented.)
 
 ## Verification environment
 

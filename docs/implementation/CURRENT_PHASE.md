@@ -14,7 +14,7 @@ Let customers launch managed service templates without Docker knowledge: version
 
 ## Active work
 
-Stateless template marketplace (Redis/Nginx/custom-backed catalog) is implemented and verified. Remaining: sequence volumes before container creation for PostgreSQL/MinIO; generated credentials; startup-command support (MinIO); Node/NestJS/Next.js build integration (Phase 09); admin template UI; final stepper polish. SQL Server stays disabled until licensing is resolved.
+Stateless template marketplace is verified, including a real Redis template after fixing non-root execution (`runAsUser`). Remaining: sequence volumes before container creation for PostgreSQL/MinIO; generated credentials; startup-command support (MinIO); Node/NestJS/Next.js build integration (Phase 09); admin template UI; final stepper polish. SQL Server stays disabled until licensing is resolved. Local Mailpit delivery is verified; XFS VM E2E awaits image download (BLK-012).
 
 ## Files of interest
 

@@ -218,6 +218,7 @@ export class AgentService {
         cpuMillicores: true,
         memoryMb: true,
         internalPort: true,
+        runAsUser: true,
         configVersion: true,
       },
     });
@@ -241,6 +242,7 @@ export class AgentService {
       cpuMillicores: service.cpuMillicores,
       memoryMb: service.memoryMb,
       internalPort: service.internalPort ?? 0,
+      runAsUser: service.runAsUser ?? '',
       configVersion: resolved.configVersion,
       env: resolved.env,
       volumes: volumes

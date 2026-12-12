@@ -69,7 +69,10 @@ export class VolumesService {
     if (!service.server || service.server.status !== 'ONLINE') {
       throw new AppException(ErrorCodes.SERVER_OFFLINE, 'Service server is not online', 409);
     }
-    if (service.server.volumeQuotaBackend !== 'loopback-ext4') {
+    if (
+      service.server.volumeQuotaBackend !== 'loopback-ext4' &&
+      service.server.volumeQuotaBackend !== 'xfs-project'
+    ) {
       throw new AppException(
         ErrorCodes.QUOTA_UNSUPPORTED,
         'This server does not support verified storage quota enforcement',
@@ -89,7 +92,7 @@ export class VolumesService {
       where: {
         id: server.id,
         status: 'ONLINE',
-        volumeQuotaBackend: 'loopback-ext4',
+        volumeQuotaBackend: { in: ['loopback-ext4', 'xfs-project'] },
         reservedDiskMb: { lte: server.diskMb - dto.sizeMb },
       },
       data: { reservedDiskMb: { increment: dto.sizeMb } },
@@ -110,7 +113,7 @@ export class VolumesService {
             mountPath: dto.mountPath,
             readOnly: dto.readOnly ?? false,
             status: 'CREATING',
-            quotaBackend: 'loopback-ext4',
+            quotaBackend: server.volumeQuotaBackend,
           },
           select: volumeSelect,
         });

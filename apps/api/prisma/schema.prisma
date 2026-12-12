@@ -228,6 +228,7 @@ model Service {
   memoryMb        Int            @default(256)
   storageMb       Int            @default(0)
   internalPort    Int?
+  runAsUser       String?
   healthPath      String?
   publiclyExposed Boolean        @default(false)
   currentDeploymentId String?

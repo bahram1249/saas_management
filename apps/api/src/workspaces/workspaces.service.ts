@@ -5,6 +5,7 @@ import { PrismaService } from '../prisma/prisma.module';
 import { AuditService } from '../audit/audit.service';
 import { AppException, ErrorCodes } from '../common/app-exception';
 import { randomToken, sha256 } from '../common/security';
+import { MailService } from '../mail/mail.service';
 import { roleRank } from '../common/roles';
 import { randomSlug, slugify } from '../common/slug';
 
@@ -20,6 +21,7 @@ export class WorkspacesService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly config: ConfigService,
+    private readonly mail: MailService,
   ) {}
 
   async create(userId: string, input: { name: string; slug?: string }) {
@@ -241,6 +243,26 @@ export class WorkspacesService {
       metadata: { email, role },
     });
 
+    await this.mail.sendInvitation({
+      to: email,
+      inviterName: actor.userId
+        ? ((
+            await this.prisma.user.findUnique({
+              where: { id: actor.userId },
+              select: { name: true },
+            })
+          )?.name ?? 'AbarHost')
+        : 'AbarHost',
+      workspaceName:
+        (
+          await this.prisma.workspace.findUnique({
+            where: { id: actor.workspaceId },
+            select: { name: true },
+          })
+        )?.name ?? 'AbarHost',
+      role,
+      token,
+    });
     const isProduction = this.config.get<string>('NODE_ENV') === 'production';
     return {
       ...invitation,

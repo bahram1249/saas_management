@@ -137,6 +137,7 @@ type ContainerSpec struct {
 	MemoryMB     int
 	PidsLimit    int
 	InternalPort int
+	User         string
 	Labels       map[string]string
 	Env          []string
 	Mounts       []Mount
@@ -200,6 +201,7 @@ func (c *Client) EnsureContainer(ctx context.Context, spec ContainerSpec) (strin
 		"Labels":       spec.Labels,
 		"Env":          spec.Env,
 		"ExposedPorts": exposed,
+		"User":         spec.User,
 		"HostConfig": map[string]any{
 			"Memory":         int64(spec.MemoryMB) * 1024 * 1024,
 			"NanoCpus":       int64(spec.CPUMillis) * 1_000_000,

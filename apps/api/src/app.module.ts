@@ -17,6 +17,7 @@ import { ServicesModule } from './services/services.module';
 import { VariablesModule } from './variables/variables.module';
 import { VolumesModule } from './volumes/volumes.module';
 import { TemplatesModule } from './templates/templates.module';
+import { MailModule } from './mail/mail.module';
 import { SecurityModule } from './security/security.module';
 import { HealthModule } from './health/health.module';
 import { AuthGuard } from './auth/auth.guard';
@@ -25,6 +26,7 @@ import { CsrfGuard } from './common/csrf.guard';
 @Module({
   imports: [
     SecurityModule,
+    MailModule,
     ConfigModule.forRoot({
       isGlobal: true,
       cache: true,

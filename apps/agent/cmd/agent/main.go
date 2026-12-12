@@ -421,6 +421,7 @@ func createOrApplyService(ctx context.Context, client *controlplane.Client, dock
 		MemoryMB:     config.MemoryMB,
 		PidsLimit:    512,
 		InternalPort: config.InternalPort,
+		User:         config.RunAsUser,
 		Labels: map[string]string{
 			"abarhost.managed":        "true",
 			"abarhost.workspace_id":   config.WorkspaceID,

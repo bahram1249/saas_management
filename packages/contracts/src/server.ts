@@ -74,6 +74,7 @@ export interface ServiceSummary {
   cpuMillicores: number;
   memoryMb: number;
   internalPort: number | null;
+  runAsUser: string | null;
   healthPath: string | null;
   publiclyExposed: boolean;
   containerId: string | null;

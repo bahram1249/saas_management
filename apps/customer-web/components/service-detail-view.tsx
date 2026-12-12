@@ -106,7 +106,9 @@ export function ServiceDetailView({
   const [savingVolume, setSavingVolume] = useState(false);
   const [volumeActionId, setVolumeActionId] = useState<string | null>(null);
   const [deleteVolumeTarget, setDeleteVolumeTarget] = useState<Volume | null>(null);
-  const quotaSupported = service.server?.volumeQuotaBackend === 'loopback-ext4';
+  const quotaSupported =
+    service.server?.volumeQuotaBackend === 'loopback-ext4' ||
+    service.server?.volumeQuotaBackend === 'xfs-project';
 
   const scopeId =
     scope === 'SERVICE' ? service.id : scope === 'ENVIRONMENT' ? service.environmentId : projectId;
