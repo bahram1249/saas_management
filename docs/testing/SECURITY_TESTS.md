@@ -4,7 +4,7 @@ Mandatory tests mapped to the threat model. `PASS` only with recorded evidence; 
 
 | ID | Test | Method | Phase | Status |
 | --- | --- | --- | --- | --- |
-| SEC-T01 | Cross-tenant workspace/project/service/volume/domain/backup access denied | API integration per resource family | 03+ | PARTIAL (workspace/project/audit/token verified) |
+| SEC-T01 | Cross-tenant workspace/project/service/volume/domain/backup access denied | API integration per resource family | 03+ | PARTIAL (workspace/project/audit/token/volume/domain verified; backups pending) |
 | SEC-T02 | Role escalation and object-level authorization | Integration matrix | 03 | PASS for workspace roles/projects/tokens |
 | SEC-T03 | Session fixation/revocation, password reset invalidation | Integration | 03 | PASS |
 | SEC-T04 | CSRF origin rejection | Integration | 03 | PASS |
@@ -16,16 +16,17 @@ Mandatory tests mapped to the threat model. `PASS` only with recorded evidence; 
 | SEC-T10 | Unsafe Dockerfile/build isolation | Disposable builder tests | 09 | PLANNED |
 | SEC-T11 | Archive traversal/zip bomb/symlink escape | Unit + integration | 07/09 | PLANNED |
 | SEC-T12 | SSRF via image/registry/git/webhook URLs | Integration with mock resolver | 09/16 | PLANNED |
-| SEC-T13 | Secret absence in logs/errors/audit/API | Automated grep + API assertions | 03+ | PARTIAL (DTO/token tests) |
+| SEC-T13 | Secret absence in logs/errors/audit/API | Automated grep + API assertions | 03+ | PARTIAL (DTO/token tests; metrics output checked for tenant/credential identifiers) |
 | SEC-T14 | Tenant log/metric access denied | API integration | 10 | PLANNED |
 | SEC-T15 | Terminal authorization/expiry/no host access | E2E with disposable container | 10 | PLANNED |
-| SEC-T16 | Domain takeover/stale claims | Integration | 08 | PLANNED |
+| SEC-T16 | Domain takeover/stale claims | Integration | 08 | PARTIAL (global uniqueness + TXT proof verified; stale-claim expiry pending) |
 | SEC-T17 | Payment callback forgery/replay | Integration with signed fixtures | 13 | PLANNED |
 | SEC-T18 | Billing entitlement bypass | Integration | 13 | PLANNED |
 | SEC-T19 | Backup cross-tenant access | Integration + signed URL tests | 11 | PLANNED |
 | SEC-T20 | Dependency vulnerability scan | CI audit tool (to be added) | 17 | PLANNED |
 | SEC-T21 | Public untrusted workload gate remains closed | Config test + runtime flag | 05/17 | PASS (health reports false) |
 | SEC-T22 | Container escape suite (gVisor/Kata/dedicated VM) | Host isolation test | 17 | BLOCKED (isolation choice) |
+| SEC-T23 | Baseline HTTP headers, CORS, auth boundaries, metrics PII | `pnpm test:e2e:security` | 03+ | PASS (headers, CORS origin, 401 boundaries, CSRF, no tenant metrics) |
 
 ## Test data rules
 

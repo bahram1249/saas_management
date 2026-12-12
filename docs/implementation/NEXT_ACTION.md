@@ -12,7 +12,7 @@ Next task: **Database template sequencing + generated credentials**
 5. Enroll the VM agent against the host control plane and run a real `CREATE_VOLUME` → `CREATE_SERVICE` journey inside the VM (closes BLK-010).
 6. Complete Phase 07 orphan reconciliation, protected-path/file-browser/service-reference tasks.
 7. Wire the builder VM into the Phase 09 deployment engine (source upload, buildx, registry, rollback).
-8. Continue Phase 08: stale-claim expiry, Traefik route reconciliation, Pebble ACME issuance and certificate state UI. Then add workload logs/metrics (Loki/Alloy/cAdvisor), backups, payment simulator and the security suite. Domain ownership and email verification are implemented and locally verified; production DNS/ACME and SMTP remain external.
+8. Continue Phase 08: stale-claim expiry, Traefik route reconciliation, Pebble ACME issuance and certificate state UI. Then add workload logs/metrics (Loki/Alloy/cAdvisor), backups and payment simulator. The baseline security suite exists; SSRF/archive/terminal/billing/dependency checks remain. Domain ownership and email verification are implemented and locally verified; production DNS/ACME and SMTP remain external.
 9. Add volume resize browser verification and offline-install verification (`pnpm install --offline`) to the E2E matrix.
 
 ## Verification commands

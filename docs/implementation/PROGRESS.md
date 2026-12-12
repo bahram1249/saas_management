@@ -33,7 +33,7 @@ Overall: **81 / 194 tasks accepted** (41.8%). Percentages are task-count only.
 
 - Docs: Phases 00–05 tracked; 32 browser checks, 23 API tests, Go tests, worker test.
 - Phase 04: real Go agent enrolled against the API with a one-time token, heartbeat/capabilities, nonce replay rejection, admin probe operation executed by the agent and stored idempotently, revocation, timeout retry/failure, placement eligibility, admin servers UI.
-- API: 31 integration tests pass on `abarhost_test`.
+- API: 40 integration tests pass on `abarhost_test`.
 - Worker: cleanup/timeout job runtime verified against Redis.
 - Go: agent state/policy tests + CLI config/client tests; binaries build.
 - Builds: API, worker, customer, admin.
@@ -42,12 +42,13 @@ Overall: **81 / 194 tasks accepted** (41.8%). Percentages are task-count only.
 - Storage E2E: real XFS quota + resize PASS (`pnpm test:e2e:storage`); Docker bind mount + VM-restart persistence PASS (`pnpm test:e2e:storage:persistence`); volume resize API/invalid-resize integration tests PASS.
 - Offline artifacts: core ARM64 images (redis/nginx/postgres/minio) cached and loaded; Redis ran with `--network none`. Builder VM reused the same image, provisioned Docker/buildx offline, and completed a `FROM scratch` BuildKit build.
 - Local infra relocated to external `LIMA_HOME` after system-volume exhaustion; existing runtime VM and XFS data preserved.
-- API: 29 integration tests; Mailpit password-reset email verified (fa RTL + LTR link).
+- API: 40 integration tests; Mailpit password-reset and email-verification flows verified.
 - Builder controls: `infra:builder:start/stop/status/logs` added.
 - Health: `/api/health` ok/db up; OpenAPI served.
 - Email verification browser E2E: unverified banner → resend → Mailpit RTL email → verify page → banner removed; no console errors (`/tmp/abarhost-verify/26-*`, `27-*`).
 - Domain ownership E2E: real `_abarhost.<fqdn>` TXT lookup through local CoreDNS; API marked the claim VERIFIED, re-verified idempotently and deleted it (`pnpm test:e2e:domains`). Guided UI create → TXT → verify passed with no console errors (`28-domain-verified.png`).
 - Observability: control-plane `/api/metrics` and local Prometheus scrape verified (`pnpm test:e2e:observability`); workload logs/Loki/Alloy/Grafana remain.
+- Security: baseline suite passes (`pnpm test:e2e:security`) covering headers, CORS, CSRF, 401 boundaries, agent policy and metrics PII; SSRF/archive/terminal/billing/dependency checks remain.
 - Local storage persistence: XFS agent marker + container marker survived a real Lima VM reboot; quota enforcement remained active.
 
 ## Not yet implemented (do not claim)

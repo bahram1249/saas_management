@@ -17,7 +17,7 @@ Status taxonomy (never collapse into a single "done"):
 
 | ID | Suite | Command | Environment | Status | Evidence / limitation |
 | --- | --- | --- | --- | --- | --- |
-| API-01 | Auth/tenancy/roles/tokens/email | `pnpm test:all` | macOS, PostgreSQL, Node 24 | LOCAL_INTEGRATION_PASSED | 31 API tests + 1 worker test |
+| API-01 | Auth/tenancy/roles/tokens/email | `pnpm test:all` | macOS, PostgreSQL, Node 24 | LOCAL_INTEGRATION_PASSED | 40 API tests + 1 worker test |
 | API-02 | Infrastructure/agent protocol | `pnpm --filter @abarhost/api test` | macOS + real Go agent | LOCAL_INTEGRATION_PASSED | enrollment/heartbeat/probe/replay/revoke |
 | CONT-01 | Container lifecycle | `node infrastructure/scripts/verify-services.mjs` | macOS Docker Desktop + Go agent | LOCAL_E2E_PASSED | real nginx container, limits inspected |
 | CONT-02 | Env config/apply | `node infrastructure/scripts/verify-config-ui.mjs` | macOS Docker Desktop | LOCAL_E2E_PASSED | container env mutated and verified |
@@ -31,6 +31,7 @@ Status taxonomy (never collapse into a single "done"):
 | OFFLINE-02 | APT offline install | `ABARHOST_OFFLINE=1 pnpm infra:setup` | Lima VM | LOCAL_E2E_PASSED | 70 cached `.deb` / 176 MB; Docker 29.1.3 + xfsprogs installed with `--no-download --no-upgrade` |
 | OFFLINE-03 | ARM64 image cache | `pnpm infra:cache:prefetch images core` + sync | macOS Docker + Lima | LOCAL_E2E_PASSED | redis/nginx/postgres/minio tarballs loaded; Redis ran with `--network none` |
 | OFFLINE-04 | Builder VM + BuildKit | `ABARHOST_OFFLINE=1 pnpm infra:builder:setup` | hosting-builder Lima VM | LOCAL_E2E_PASSED | buildx 0.30.1; offline `FROM scratch` `docker build` passed |
+| SEC-00 | Baseline security suite | `pnpm test:e2e:security` | macOS API + PostgreSQL + Go | LOCAL_E2E_PASSED | API/agent tests, headers, CORS, CSRF, 401 boundaries, metrics PII scan |
 | OBS-00 | Control-plane Prometheus scrape | `pnpm test:e2e:observability` | macOS API + Prometheus container | LOCAL_E2E_PASSED | `/api/metrics`, target up, HTTP counter scraped, no tenant labels |
 | NET-02 | Domain ownership TXT verification | `pnpm test:e2e:domains` | macOS + CoreDNS container + real DNS resolver | LOCAL_E2E_PASSED | API claim → CoreDNS TXT → VERIFIED → idempotent re-verify → delete |
 | UI-06 | Guided domain UI | `pnpm test:e2e:domains:ui` | Chrome + CoreDNS + API | LOCAL_E2E_PASSED | create claim, copy TXT, verify, status update; screenshot `28-domain-verified.png` |
@@ -55,7 +56,7 @@ Status taxonomy (never collapse into a single "done"):
 | OBS-01 | Workload metrics/logs isolation (Loki/Alloy/cAdvisor) | observability profile | — |
 | BKP-01 | backup/restore/retention/recovery | backup MinIO | off-site production storage pending |
 | BILL-01 | payment simulator success/fail/cancel/dup callback | local simulator | real gateway sandbox pending |
-| SEC-01 | traversal/SSRF/replay/tenant isolation/deps | local | production security assessment pending |
+| SEC-01 | SSRF/archive/terminal/billing/dependency security | local | production security assessment pending |
 | DR-01 | VM/agent/container failures and recovery | local | production RPO/RTO pending |
 
 ## Recording rules
