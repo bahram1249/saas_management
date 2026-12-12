@@ -78,7 +78,7 @@ honours `ABARHOST_PROXY`/`HTTPS_PROXY`, and verifies the digest before use.
 | BuildKit (`docker-buildx`) | builder VM | APT cache | `cache:prefetch apt` | **Verified** buildx 0.30.1, offline `FROM scratch` build |
 | Workload ARM64 images | runtime containers | `images/arm64/*.tar` | `cache:prefetch images core` | **Verified** redis/nginx/postgres/minio loaded and Redis ran with `--network none` |
 | DNS/ACME images | Traefik/ACME profile | `images/arm64` (`dns`) | `cache:prefetch images dns` | CoreDNS TXT verification implemented; Traefik routing/ACME issuance not implemented |
-| Prometheus/Loki/Alloy/Grafana | observability profile | `images/arm64` (`observability`) | `cache:prefetch images observability` | Cache wiring only; compose profile not implemented |
+| Prometheus/Loki/Alloy/Grafana | observability profile | `images/arm64` (`observability`) | `cache:prefetch images observability` | Prometheus control-plane scrape implemented; Loki/Alloy/Grafana pending |
 | MinIO + mc | backup object storage | `images/arm64` (`backup`) | `cache:prefetch images backup` | MinIO image cached; backup engine/restore not implemented |
 | Mailpit | email E2E | host Docker image + Mailpit API | `docker pull axllent/mailpit:latest` | **Verified** password-reset and email-verification SMTP/API E2E |
 | pnpm packages | host apps | pnpm store | `cache:prefetch pnpm` | Store available; offline install documented, not yet exercised in CI |

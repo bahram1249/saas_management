@@ -1,6 +1,6 @@
 # Phase 10 - Logs, Terminal, Monitoring and Notifications
 
-Status: NOT_STARTED
+Status: IN_PROGRESS
 
 ## Objective
 
@@ -54,12 +54,17 @@ Log access isolation; terminal auth/expiry; metrics API; notifications.
 
 ## Verification Results
 
-Not started.
+- Control-plane Prometheus metrics implemented: `/api/metrics` behind `METRICS_ENABLED` (optional `METRICS_TOKEN`), default process metrics, HTTP request counter/histogram with bounded method/route/status labels, and no tenant identifiers.
+- API test verifies the endpoint is public but feature-gated, exposes counters, and does not leak workspace/email values (35 API tests total).
+- Local Prometheus profile (`pnpm infra:observability`) scrapes `/api/metrics` at `host.docker.internal:4000`; `pnpm test:e2e:observability` verifies `up{job="abarhost-api"} == 1` and a scraped request counter.
+- Not implemented: workload logs ingestion/viewer, Loki, Alloy, cAdvisor/node-exporter per-workload metrics, Grafana dashboards, metrics API/charts, terminal, notifications/alerts.
 
 ## Known Issues
 
-TASK-01-013 terminal component deferred here.
+- TASK-01-013 terminal component deferred here.
+- Observability is control-plane only: workload metrics/logs, Loki/Alloy, Grafana and tenant-scoped charts remain.
+- `/api/metrics` is intentionally feature-gated; production must set a scrape token and network restriction.
 
 ## Completion Summary
 
-Not complete.
+Not complete: 0/10 tasks. Control-plane metrics and local Prometheus scraping are a partial foundation; logs, workload metrics, UI and alerts remain.

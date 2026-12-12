@@ -5,6 +5,7 @@ All notable changes to AbarHost. Format follows Keep a Changelog; versions follo
 ## [Unreleased]
 
 ### Added
+- Prometheus control-plane metrics endpoint (`/api/metrics`, feature-gated, optional scrape token), bounded HTTP labels, local Prometheus scrape profile (`pnpm infra:observability`) and observability E2E.
 - Guided domain ownership UI in service detail: claim creation, copyable TXT record, verification, status and admin-only deletion, with browser E2E.
 - Phase 08 domain ownership slice: workspace-scoped domain claims, global uniqueness/platform-domain reservation, real DNS TXT verification through a configurable resolver, idempotent verify, admin-only deletion, audit events, local CoreDNS profile (`pnpm infra:dns`) and `test:e2e:domains`.
 - Email verification: hashed single-use tokens (24 h), Persian/English RTL emails through Mailpit/SMTP, public verify endpoint, authenticated resend, unverified dashboard banner, `/verify-email` page, audit events, and API/Mailpit/browser E2E coverage.

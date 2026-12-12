@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { join } from 'node:path';
 import { validateEnv } from './config/env';
@@ -21,6 +21,8 @@ import { TemplatesModule } from './templates/templates.module';
 import { MailModule } from './mail/mail.module';
 import { SecurityModule } from './security/security.module';
 import { HealthModule } from './health/health.module';
+import { MetricsModule } from './metrics/metrics.module';
+import { MetricsInterceptor } from './metrics/metrics.interceptor';
 import { AuthGuard } from './auth/auth.guard';
 import { CsrfGuard } from './common/csrf.guard';
 
@@ -50,11 +52,13 @@ import { CsrfGuard } from './common/csrf.guard';
     DomainsModule,
     TemplatesModule,
     HealthModule,
+    MetricsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: CsrfGuard },
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
+    { provide: APP_INTERCEPTOR, useClass: MetricsInterceptor },
   ],
 })
 export class AppModule {}

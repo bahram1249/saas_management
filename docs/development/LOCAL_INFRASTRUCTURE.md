@@ -10,7 +10,7 @@ Local stack is split into independently runnable profiles so an 8 GB machine nev
 | `storage` | Lima runtime VM, XFS project-quota dataset, Docker agent | Volume/quota E2E |
 | `dns` | CoreDNS (implemented), Traefik, Pebble ACME | Domain ownership verified via TXT; routing/TLS planned |
 | `build` | `hosting-builder` Lima VM, BuildKit, local registry | Deployment/build tests (planned) |
-| `observability` | Prometheus, Grafana, Loki, Alloy | Metrics/logs E2E (planned) |
+| `observability` | Prometheus (implemented), Grafana, Loki, Alloy | Control-plane scrape verified; workload metrics/logs planned |
 | `backup` | MinIO backup instance (separate volume/credentials) | Backup/restore E2E (planned) |
 | `billing` | Payment simulator | Billing journey E2E (planned) |
 | `notifications` | Mailpit | Email E2E (planned) |
@@ -50,7 +50,8 @@ Production equivalent: a real XFS filesystem mounted with `prjquota`, or the app
 | Pebble ACME | 14000 |
 | Mailpit | 8025/1025 |
 | local registry | 5001 |
-| Prometheus/Grafana | 9090/3300 |
+| Prometheus (profile observability) | 9090 |
+| Grafana (planned) | 3300 |
 
 ## Idempotency
 

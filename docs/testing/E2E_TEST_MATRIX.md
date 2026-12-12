@@ -31,6 +31,7 @@ Status taxonomy (never collapse into a single "done"):
 | OFFLINE-02 | APT offline install | `ABARHOST_OFFLINE=1 pnpm infra:setup` | Lima VM | LOCAL_E2E_PASSED | 70 cached `.deb` / 176 MB; Docker 29.1.3 + xfsprogs installed with `--no-download --no-upgrade` |
 | OFFLINE-03 | ARM64 image cache | `pnpm infra:cache:prefetch images core` + sync | macOS Docker + Lima | LOCAL_E2E_PASSED | redis/nginx/postgres/minio tarballs loaded; Redis ran with `--network none` |
 | OFFLINE-04 | Builder VM + BuildKit | `ABARHOST_OFFLINE=1 pnpm infra:builder:setup` | hosting-builder Lima VM | LOCAL_E2E_PASSED | buildx 0.30.1; offline `FROM scratch` `docker build` passed |
+| OBS-00 | Control-plane Prometheus scrape | `pnpm test:e2e:observability` | macOS API + Prometheus container | LOCAL_E2E_PASSED | `/api/metrics`, target up, HTTP counter scraped, no tenant labels |
 | NET-02 | Domain ownership TXT verification | `pnpm test:e2e:domains` | macOS + CoreDNS container + real DNS resolver | LOCAL_E2E_PASSED | API claim → CoreDNS TXT → VERIFIED → idempotent re-verify → delete |
 | UI-06 | Guided domain UI | `pnpm test:e2e:domains:ui` | Chrome + CoreDNS + API | LOCAL_E2E_PASSED | create claim, copy TXT, verify, status update; screenshot `28-domain-verified.png` |
 | MAIL-01 | Mailpit delivery + Persian templates | `pnpm test:e2e:notifications` | macOS + Mailpit container | LOCAL_E2E_PASSED | password-reset email delivered; RTL HTML + LTR link asserted |
@@ -51,7 +52,7 @@ Status taxonomy (never collapse into a single "done"):
 | NET-03 | ACME HTTP-01/DNS-01 issuance | Pebble + Traefik | — |
 | NET-04 | certificate renewal/replacement/failure | Pebble | public CA pending |
 | BUILD-01 | Dockerfile/Nest/Next builds, registry, rollback | hosting-builder | AMD64 native build separate |
-| OBS-01 | Prometheus/Loki/Alloy metrics & logs isolation | observability profile | — |
+| OBS-01 | Workload metrics/logs isolation (Loki/Alloy/cAdvisor) | observability profile | — |
 | BKP-01 | backup/restore/retention/recovery | backup MinIO | off-site production storage pending |
 | BILL-01 | payment simulator success/fail/cancel/dup callback | local simulator | real gateway sandbox pending |
 | SEC-01 | traversal/SSRF/replay/tenant isolation/deps | local | production security assessment pending |

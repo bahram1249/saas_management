@@ -46,7 +46,9 @@
     "test:e2e:email-verification:ui": "node infrastructure/scripts/verify-email-ui.mjs",
     "infra:dns": "docker compose -f infrastructure/docker/compose.dev.yml --profile dns up -d coredns",
     "test:e2e:domains": "bash infrastructure/scripts/local/test-domains.sh",
-    "test:e2e:domains:ui": "node infrastructure/scripts/verify-domains-ui.mjs"
+    "test:e2e:domains:ui": "node infrastructure/scripts/verify-domains-ui.mjs",
+    "infra:observability": "docker compose -f infrastructure/docker/compose.dev.yml --profile observability up -d prometheus",
+    "test:e2e:observability": "bash infrastructure/scripts/local/test-observability.sh"
   },
   "devDependencies": {
     "concurrently": "9.2.1",

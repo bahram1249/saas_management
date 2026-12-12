@@ -58,6 +58,8 @@ pnpm infra:cache:verify
 pnpm infra:dns              # CoreDNS on 127.0.0.1:1053
 pnpm test:e2e:domains
 pnpm test:e2e:domains:ui
+pnpm infra:observability
+pnpm test:e2e:observability
 
 pnpm infra:builder:setup    # optional, one heavyweight VM at a time
 pnpm infra:builder:start

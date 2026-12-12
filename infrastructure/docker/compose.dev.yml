@@ -60,7 +60,25 @@ services:
     volumes:
       - ./coredns:/etc/coredns:ro
 
+  prometheus:
+    image: prom/prometheus:v3.15.0
+    container_name: abarhost-prometheus
+    profiles: ["observability"]
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.enable-lifecycle
+    ports:
+      - "9090:9090"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - abarhost_prometheus:/prometheus
+
 volumes:
   abarhost_pgdata:
   abarhost_redis:
   abarhost_mailpit:
+  abarhost_prometheus:
