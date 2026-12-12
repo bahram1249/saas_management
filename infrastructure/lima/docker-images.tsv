@@ -1,0 +1,21 @@
+# Local ARM64 container images, grouped by local infrastructure profile.
+# Format: <profile><TAB><image>
+# Keep versions aligned with infrastructure/docker/compose.dev.yml and the
+# deployment manifests. Floating tags are recorded with their digest in
+# .local/artifacts/manifest.tsv when prefetched.
+core	redis:7.4-alpine
+core	nginx:1.27-alpine
+core	postgres:16.6-alpine
+core	pgsty/minio:latest
+notifications	axllent/mailpit:latest
+dns	traefik:v3.5
+dns	goacme/lego:latest
+dns	certbot/certbot:latest
+observability	prom/prometheus:v3.15.0
+observability	grafana/loki:latest
+observability	grafana/alloy:latest
+observability	grafana/grafana:latest
+backup	pgsty/minio:latest
+backup	minio/mc:latest
+build	moby/buildkit:latest
+build	registry:2

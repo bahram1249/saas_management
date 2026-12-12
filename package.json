@@ -30,7 +30,12 @@
     "infra:agent:enroll": "bash infrastructure/scripts/local/enroll-agent.sh",
     "test:e2e:storage": "bash infrastructure/scripts/local/test-storage.sh",
     "test:e2e:notifications": "bash infrastructure/scripts/local/test-notifications.sh",
-    "infra:mailpit": "docker compose -f infrastructure/docker/compose.dev.yml --profile notifications up -d mailpit"
+    "infra:mailpit": "docker compose -f infrastructure/docker/compose.dev.yml --profile notifications up -d mailpit",
+    "infra:cache:status": "bash infrastructure/scripts/local/cache.sh status",
+    "infra:cache:prefetch": "bash infrastructure/scripts/local/cache.sh prefetch",
+    "infra:cache:import": "bash infrastructure/scripts/local/cache.sh import",
+    "infra:cache:verify": "bash infrastructure/scripts/local/cache.sh verify",
+    "infra:builder:setup": "bash infrastructure/scripts/local/setup-builder.sh"
   },
   "devDependencies": {
     "concurrently": "9.2.1",
