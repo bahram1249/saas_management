@@ -12,7 +12,7 @@ Local stack is split into independently runnable profiles so an 8 GB machine nev
 | `build` | `hosting-builder` Lima VM, BuildKit, local registry | Deployment/build tests (planned) |
 | `observability` | Prometheus (implemented), Grafana, Loki, Alloy | Control-plane scrape verified; workload metrics/logs planned |
 | `backup` | MinIO backup instance (separate volume/credentials) | Backup/restore E2E (planned) |
-| `billing` | Payment simulator | Billing journey E2E (planned) |
+| `billing` | Local wallet top-up simulator in the API | Simulator E2E verified; plans/invoices/real gateway planned |
 | `notifications` | Mailpit | Email E2E (planned) |
 | `security` | Security test harness only | Isolation/abuse tests |
 

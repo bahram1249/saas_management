@@ -20,8 +20,8 @@ Mandatory tests mapped to the threat model. `PASS` only with recorded evidence; 
 | SEC-T14 | Tenant log/metric access denied | API integration | 10 | PLANNED |
 | SEC-T15 | Terminal authorization/expiry/no host access | E2E with disposable container | 10 | PLANNED |
 | SEC-T16 | Domain takeover/stale claims | Integration | 08 | PARTIAL (global uniqueness + TXT proof verified; stale-claim expiry pending) |
-| SEC-T17 | Payment callback forgery/replay | Integration with signed fixtures | 13 | PLANNED |
-| SEC-T18 | Billing entitlement bypass | Integration | 13 | PLANNED |
+| SEC-T17 | Payment callback forgery/replay | Integration with signed fixtures | 13 | PARTIAL (simulator HMAC/expiry/replay verified; real gateway pending) |
+| SEC-T18 | Billing entitlement bypass | Integration | 13 | PLANNED (no entitlements yet) |
 | SEC-T19 | Backup cross-tenant access | Integration + signed URL tests | 11 | PLANNED |
 | SEC-T20 | Dependency vulnerability scan | CI audit tool (to be added) | 17 | PLANNED |
 | SEC-T21 | Public untrusted workload gate remains closed | Config test + runtime flag | 05/17 | PASS (health reports false) |

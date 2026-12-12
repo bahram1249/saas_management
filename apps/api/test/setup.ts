@@ -16,3 +16,5 @@ process.env.MAIL_TRANSPORT = 'log';
 process.env.DNS_RESOLVER = '127.0.0.1:9';
 process.env.DOMAIN_VERIFICATION_TIMEOUT_MS = '1500';
 process.env.METRICS_ENABLED = 'true';
+process.env.PAYMENT_SIMULATOR_ENABLED = 'true';
+process.env.PAYMENT_SIMULATOR_SECRET = 'test-payment-simulator-secret';

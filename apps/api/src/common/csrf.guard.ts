@@ -13,6 +13,14 @@ export class CsrfGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
     const request = context.switchToHttp().getRequest<Request>();
     if (request.path.startsWith('/api/agent/') || request.path.startsWith('/agent/')) return true;
+    // Payment gateway callbacks are not browser-originated; the handler must
+    // verify a signature and idempotency before mutating money.
+    if (
+      (request.path.startsWith('/api/payments/') || request.path.startsWith('/payments/')) &&
+      request.path.endsWith('/callback')
+    ) {
+      return true;
+    }
     if (SAFE_METHODS.has(request.method)) return true;
     if (request.headers.authorization?.startsWith('Bearer ')) return true;
 

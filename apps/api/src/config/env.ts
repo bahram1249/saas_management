@@ -37,6 +37,8 @@ const EnvSchema = z.object({
   DOMAIN_VERIFICATION_TIMEOUT_MS: z.coerce.number().int().min(500).max(30_000).default(5000),
   METRICS_ENABLED: booleanFromEnv,
   METRICS_TOKEN: z.string().optional(),
+  PAYMENT_SIMULATOR_ENABLED: booleanFromEnv,
+  PAYMENT_SIMULATOR_SECRET: z.string().min(16).optional(),
   DEV_EXPOSE_VERIFICATION_TOKEN: booleanFromEnv,
 });
 
