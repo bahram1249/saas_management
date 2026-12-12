@@ -1,39 +1,38 @@
 # Current Phase
 
 Status: NOT_STARTED
-Phase: 06 — Service Marketplace and Runtime Management
+Phase: 07 — Persistent Storage, Files and Configuration
 Activated: 2026-12-12
 
 ## Completed before this phase
 
-Phases 00–05 complete and verified (see PROGRESS.md): documentation, design system/portal, foundation, SaaS core, secure multi-server agent/operations, and real container lifecycle with enforced limits, reconciliation and a basic custom-container UI.
+Phases 00–05 complete and verified (see PROGRESS.md): documentation, design system/portal, foundation, SaaS core, secure multi-server agent/operations, and real container lifecycle with enforced limits, reconciliation and custom-container UI.
 
 ## Objective
 
-Let customers launch managed service templates (databases, cache, storage, runtimes, web frameworks) without Docker knowledge, with versioned templates, validated configuration, generated credentials, resource plans, cost estimates and consistent service details.
+Make service data and protected configuration independent of container/deployment lifecycle: quota-enforced volumes, protected paths, scoped environment variables with secret encryption, and controlled apply/restart. Phase 06 (marketplace) depends on this phase for stateful templates.
 
 ## Active work
 
-Not started. Phase 06 begins with TASK-06-001: define the versioned template schema and validation, then seed the initial catalog (PostgreSQL, Redis, MinIO, Node.js, NestJS, Next.js, SQL Server, custom image/Dockerfile), with licensing review for SQL Server.
+Not started. Phase 07 begins with TASK-07-001: volume model/provisioning/attachment through the agent, then quota enforcement, protected paths, env var scopes/encryption and apply changes.
 
 ## Files of interest
 
-- `apps/api/prisma/schema.prisma` (`ServiceTemplate`, `Service`, `Plan`)
-- `apps/api/src/services/*` (service creation currently advanced custom-container only)
-- `apps/api/src/templates/*` (to create)
-- `apps/customer-web/components/project-view.tsx` / service dialog (to be replaced by the wizard)
-- `docs/architecture/DEPLOYMENT_ENGINE.md`, `STORAGE.md`
-- Phase 06 file + API/UI docs
+- `apps/api/prisma/schema.prisma` (`Volume`, `EnvironmentVariable`, `Service`)
+- `apps/api/src/volumes/*` and `apps/api/src/environment-variables/*` (to create)
+- `apps/agent/internal/docker` (volume create/remove, mount policy)
+- `apps/customer-web` service storage/environment UI
+- `docs/architecture/STORAGE.md`, `SECURITY.md`, Phase 07 file
 
 ## Constraints / decisions
 
-- Templates are versioned, validated JSON; no arbitrary admin scripts.
-- Images are pinned (tag+digest where possible); credentials generated server-side and stored encrypted (secret storage in Phase 07; avoid persisting plaintext secrets in operations).
-- SQL Server edition/licensing must be explicitly selected; Developer edition is not a production claim.
-- Stateful services require volumes (Phase 07) before production use; the wizard must enforce that dependency.
-- Build vs runtime resources differ for Node/NestJS/Next.js (Phase 09 deployment engine handles builds).
+- Docker named volumes alone do not enforce quotas; verify filesystem quota support and block provisioning if unavailable.
+- Volumes have an independent lifecycle; service deletion must not silently delete data.
+- Protected paths require agent-side enforcement, not only ignore patterns.
+- Secrets are AES-256-GCM encrypted at rest and masked in every response/log.
+- Per-tenant private registry credentials are deferred here from Phase 05 and must use the same encrypted secret path.
 - Public untrusted workloads remain disabled until Phase 17 isolation verification.
 
 ## Exit criteria
 
-Phase 06 acceptance in `docs/implementation/phases/PHASE_06_MARKETPLACE.md`: initial supported services creatable, templates generate correct config, credentials secure, versions affect runtime, admins extend templates without engine changes, polished wizard with real cost/resource review.
+Phase 07 acceptance in `docs/implementation/phases/PHASE_07_STORAGE_CONFIGURATION.md`: data survives container replacement, protected files cannot be overwritten, storage limits verified, env changes applied, secrets protected, volume deletion explicitly authorized.

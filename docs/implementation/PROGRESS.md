@@ -1,7 +1,7 @@
 # Implementation Progress
 
 Last updated: 2026-12-12
-Current phase: **06 — Service Marketplace and Runtime Management (NOT_STARTED)**
+Current phase: **07 — Persistent Storage, Files and Configuration (NOT_STARTED)**
 
 Counts are derived from task checklists in `docs/implementation/phases/`. Do not round up. A phase marked COMPLETED has verified acceptance evidence in its phase file.
 
@@ -12,9 +12,9 @@ Counts are derived from task checklists in `docs/implementation/phases/`. Do not
 | 02 Foundation | COMPLETED | 12 | 12 | Typecheck, 23 API + 1 worker tests + Go suites, all builds, health |
 | 03 SaaS Core | COMPLETED | 12 | 12 | 23 API tests + browser journeys; tenant isolation verified |
 | 04 Infrastructure | COMPLETED | 12 | 12 | Real Go agent enrollment/heartbeat/probe/revoke; admin UI |
-| 05 Containers | COMPLETED | 10 | 10 | Real Docker lifecycle + limits + digest + failure/reconcile + UI verified |
-| 06 Marketplace | NOT_STARTED | 0 | 10 | Next phase |
-| 07 Storage/Config | NOT_STARTED | 0 | 11 | — |
+| 05 Containers | COMPLETED | 9 | 10 | Real Docker lifecycle + limits + digest + failure/reconcile + UI; registry-credential scope deferred to 07 |
+| 06 Marketplace | NOT_STARTED | 0 | 10 | Depends on 07 for stateful templates |
+| 07 Storage/Config | NOT_STARTED | 0 | 11 | Next phase |
 | 08 Networking/SSL | NOT_STARTED | 0 | 10 | — |
 | 09 Deployment/CLI | NOT_STARTED | 0 | 10 | — |
 | 10 Observability | NOT_STARTED | 0 | 10 | — |
@@ -27,7 +27,7 @@ Counts are derived from task checklists in `docs/implementation/phases/`. Do not
 | 17 Production Readiness | NOT_STARTED | 0 | 9 | — |
 | 18 Final Audit | NOT_STARTED | 0 | 7 | — |
 
-Overall: **66 / 194 tasks accepted** (34.0%). Percentages are task-count only.
+Overall: **65 / 194 tasks accepted** (33.5%). Percentages are task-count only.
 
 ## Verified in this session
 

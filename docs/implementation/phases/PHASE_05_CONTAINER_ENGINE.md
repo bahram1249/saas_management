@@ -24,14 +24,14 @@ Single runtime state machine; deployment/billing states separate; hardened conta
 - [x] TASK-05-002 Container create/replace with limits and labels
 - [x] TASK-05-003 Start/stop/restart/delete operations
 - [x] TASK-05-004 Health checks and crash/OOM detection
-- [x] TASK-05-005 Registry credentials and digest tracking
+- [ ] TASK-05-005 Registry credentials and digest tracking — DEFERRED per-tenant registry credentials to Phase 07 (secret storage); public pulls, digest tracking and server-level Docker auth are implemented.
 - [x] TASK-05-006 Unsafe configuration validation in agent
 - [x] TASK-05-007 Runtime status reconciliation
 - [x] TASK-05-008 Service API and customer controls
 - [x] TASK-05-009 Operation UI states
 - [x] TASK-05-010 Security/integration tests with real Docker
 
-Task progress: 10/10 completed.
+Task progress: 9/10 completed (TASK-05-005 registry credential scope deferred to Phase 07).
 
 ## UI/UX Requirements
 
