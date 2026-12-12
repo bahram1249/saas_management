@@ -87,6 +87,16 @@ Stable codes returned in `error.code`. Clients translate them; the English `mess
 | `SERVICE_HAS_VOLUMES` | 409 | Delete blocked while volumes exist |
 | `OPERATION_IN_PROGRESS` | 409 | Another operation is active for the service |
 
+## Variables / volumes (Phase 07)
+
+| Code | HTTP | Meaning |
+| --- | --- | --- |
+| `VARIABLE_NOT_FOUND` | 404 | Variable not in this workspace |
+| `VARIABLE_TYPE_UNSUPPORTED` | 400 | Reference variables not implemented |
+| `VOLUME_NOT_FOUND` | 404 | Volume not in this workspace |
+| `VOLUME_HAS_DATA` | 409 | Delete blocked while volume has data/attachments |
+| `QUOTA_UNSUPPORTED` | 409 | Server lacks real storage quota enforcement |
+
 ## Reserved (phases 06+)
 
 `OPERATION_NOT_FOUND`, `OPERATION_CONFLICT`, `SERVER_OFFLINE`, `INSUFFICIENT_CAPACITY`, `SERVICE_NOT_FOUND`, `SERVICE_STATE_INVALID`, `VOLUME_IN_USE`, `VOLUME_HAS_BACKUPS`, `DEPLOYMENT_NOT_FOUND`, `DEPLOYMENT_STATE_INVALID`, `DOMAIN_TAKEN`, `DOMAIN_NOT_VERIFIED`, `CERTIFICATE_INVALID`, `PLAN_LIMIT_REACHED`, `INSUFFICIENT_BALANCE`, `PAYMENT_ALREADY_PROCESSED`, `SUBSCRIPTION_INACTIVE`. These are not returned until their modules are implemented.

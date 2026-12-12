@@ -36,6 +36,11 @@ export class AgentGatewayController {
     return this.agents.heartbeat(agent, dto);
   }
 
+  @Get('services/:serviceId/container-config')
+  containerConfig(@CurrentAgent() agent: AgentContext, @Param('serviceId') serviceId: string) {
+    return this.agents.containerConfig(agent.serverId, serviceId);
+  }
+
   @Get('operations/next')
   async nextOperation(
     @CurrentAgent() agent: AgentContext,

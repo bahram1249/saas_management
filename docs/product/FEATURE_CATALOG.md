@@ -30,7 +30,8 @@ Legend: ✅ implemented & verified · 🟡 implemented, verification incomplete 
 - ⬜ Service templates and creation wizard (next phase).
 - ✅ Custom-container lifecycle via agent (create/start/stop/restart/delete, limits, digest, reconciliation, project-page UI).
 - ⬜ Persistent volumes and quota enforcement (Phase 07).
-- ⬜ Environment variables and apply changes.
+- 🟡 Environment variables: scoped project/env/service vars, encrypted secrets, import, precedence and apply/restart verified; protected-path enforcement pending volumes.
+- ⬜ Volume quotas and storage UI.
 - ⬜ Deployment engine, logs, rollback.
 - ⬜ Domains, DNS, TLS.
 - ⬜ Backups/restore.

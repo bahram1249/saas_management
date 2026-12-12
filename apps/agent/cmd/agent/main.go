@@ -308,7 +308,9 @@ func execute(client *controlplane.Client, dockerClient *docker.Client, operation
 
 	switch operation.Type {
 	case "CREATE_SERVICE":
-		createService(ctx, client, dockerClient, operation)
+		createOrApplyService(ctx, client, dockerClient, operation, false)
+	case "APPLY_CONFIG":
+		createOrApplyService(ctx, client, dockerClient, operation, true)
 	case "START_SERVICE", "STOP_SERVICE", "RESTART_SERVICE", "DELETE_SERVICE":
 		controlService(ctx, client, dockerClient, operation)
 	default:
@@ -316,42 +318,82 @@ func execute(client *controlplane.Client, dockerClient *docker.Client, operation
 	}
 }
 
-func createService(ctx context.Context, client *controlplane.Client, dockerClient *docker.Client, operation *controlplane.Operation) {
-	payload := operation.Payload
-	spec := docker.ContainerSpec{
-		Name:         stringValue(payload, "containerName"),
-		Image:        stringValue(payload, "image"),
-		CPUMillis:    intValue(payload, "cpuMillicores"),
-		MemoryMB:     intValue(payload, "memoryMb"),
-		PidsLimit:    512,
-		InternalPort: intValue(payload, "internalPort"),
-		Labels: map[string]string{
-			"abarhost.managed":        "true",
-			"abarhost.workspace_id":   stringValue(payload, "workspaceId"),
-			"abarhost.project_id":     stringValue(payload, "projectId"),
-			"abarhost.environment_id": stringValue(payload, "environmentId"),
-			"abarhost.service_id":     stringValue(payload, "serviceId"),
-			"abarhost.operation_id":   operation.ID,
-		},
+func createOrApplyService(ctx context.Context, client *controlplane.Client, dockerClient *docker.Client, operation *controlplane.Operation, recreate bool) {
+	serviceID := stringValue(operation.Payload, "serviceId")
+	config, err := client.ServiceConfig(serviceID)
+	if err != nil {
+		report(client, operation.ID, "FAILED", nil, "CONFIG_FETCH_FAILED", err.Error())
+		return
+	}
+	if config.ContainerName == "" || config.Image == "" {
+		report(client, operation.ID, "FAILED", nil, "INVALID_SERVICE_CONFIG", "Service config is missing image or container name.")
+		return
+	}
+	env := make([]string, 0, len(config.Env))
+	for key, value := range config.Env {
+		env = append(env, key+"="+value)
+	}
+	mounts := make([]docker.Mount, 0, len(config.Volumes))
+	policyMounts := make([]policy.Mount, 0, len(config.Volumes))
+	for _, volume := range config.Volumes {
+		mounts = append(mounts, docker.Mount{
+			Source:      volume.Source,
+			Destination: volume.Destination,
+			ReadOnly:    volume.ReadOnly,
+		})
+		policyMounts = append(policyMounts, policy.Mount{
+			Source:      volume.Source,
+			Destination: volume.Destination,
+			ReadOnly:    volume.ReadOnly,
+		})
 	}
 	policySpec := policy.Spec{
-		Image:       spec.Image,
-		MemoryMB:    spec.MemoryMB,
-		MilliCPU:    spec.CPUMillis,
-		PidsLimit:   spec.PidsLimit,
+		Image:       config.Image,
+		MemoryMB:    config.MemoryMB,
+		MilliCPU:    config.CPUMillicores,
+		PidsLimit:   512,
 		NetworkMode: "bridge",
+		Mounts:      policyMounts,
 	}
 	if err := policy.Validate(policySpec); err != nil {
 		report(client, operation.ID, "FAILED", nil, "POLICY_REJECTED", err.Error())
 		return
 	}
-	if err := dockerClient.PullImage(ctx, spec.Image); err != nil {
+
+	if recreate {
+		existingID := stringValue(operation.Payload, "containerId")
+		if existingID != "" {
+			_ = dockerClient.Remove(ctx, existingID)
+		} else if _, found, inspectErr := dockerClient.InspectByName(ctx, config.ContainerName); inspectErr == nil && found {
+			_ = dockerClient.Remove(ctx, config.ContainerName)
+		}
+	}
+
+	if err := dockerClient.PullImage(ctx, config.Image); err != nil {
 		report(client, operation.ID, "FAILED", nil, "IMAGE_PULL_FAILED", err.Error())
 		return
 	}
-	imageDigest, digestErr := dockerClient.ImageDigest(ctx, spec.Image)
+	imageDigest, digestErr := dockerClient.ImageDigest(ctx, config.Image)
 	if digestErr != nil {
 		imageDigest = ""
+	}
+	spec := docker.ContainerSpec{
+		Name:         config.ContainerName,
+		Image:        config.Image,
+		CPUMillis:    config.CPUMillicores,
+		MemoryMB:     config.MemoryMB,
+		PidsLimit:    512,
+		InternalPort: config.InternalPort,
+		Labels: map[string]string{
+			"abarhost.managed":        "true",
+			"abarhost.workspace_id":   config.WorkspaceID,
+			"abarhost.project_id":     config.ProjectID,
+			"abarhost.environment_id": config.EnvironmentID,
+			"abarhost.service_id":     config.ServiceID,
+			"abarhost.operation_id":   operation.ID,
+		},
+		Env:    env,
+		Mounts: mounts,
 	}
 	containerID, err := dockerClient.EnsureContainer(ctx, spec)
 	if err != nil {
@@ -364,13 +406,14 @@ func createService(ctx context.Context, client *controlplane.Client, dockerClien
 	}
 	state, err := dockerClient.Inspect(ctx, containerID)
 	if err != nil {
-		report(client, operation.ID, "SUCCEEDED", map[string]any{"containerId": containerID, "state": "unknown"}, "", "")
+		report(client, operation.ID, "SUCCEEDED", map[string]any{"containerId": containerID, "state": "unknown", "configVersion": config.ConfigVersion}, "", "")
 		return
 	}
 	result := map[string]any{
-		"containerId": containerID,
-		"state":       state.Status,
-		"running":     state.Running,
+		"containerId":   containerID,
+		"state":         state.Status,
+		"running":       state.Running,
+		"configVersion": config.ConfigVersion,
 	}
 	if imageDigest != "" {
 		result["imageDigest"] = imageDigest

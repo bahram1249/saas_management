@@ -29,6 +29,8 @@ const serviceSelect = {
   publiclyExposed: true,
   containerId: true,
   containerName: true,
+  configVersion: true,
+  appliedConfigVersion: true,
   lastError: true,
   lastStartedAt: true,
   deletedAt: true,
@@ -201,6 +203,57 @@ export class ServicesService {
       await this.releaseCapacity(reservedServerId, dto.cpuMillicores, dto.memoryMb);
       throw error;
     }
+  }
+
+  async applyConfig(actor: Actor, projectId: string, serviceId: string) {
+    const service = await this.prisma.service.findFirst({
+      where: { id: serviceId, workspaceId: actor.workspaceId, projectId, deletedAt: null },
+      select: { id: true, containerName: true, containerId: true, serverId: true },
+    });
+    if (!service) throw new AppException(ErrorCodes.SERVICE_NOT_FOUND, 'Service not found', 404);
+    const active = await this.prisma.operation.findFirst({
+      where: {
+        targetType: 'service',
+        targetId: serviceId,
+        status: { in: ['PENDING', 'RUNNING'] },
+      },
+      select: { id: true },
+    });
+    if (active) {
+      throw new AppException(
+        ErrorCodes.OPERATION_IN_PROGRESS,
+        'Another operation is already running for this service',
+        409,
+      );
+    }
+    const operation = await this.prisma.operation.create({
+      data: {
+        workspaceId: actor.workspaceId,
+        serverId: service.serverId,
+        actorUserId: actor.userId,
+        type: 'APPLY_CONFIG',
+        status: 'PENDING',
+        targetType: 'service',
+        targetId: service.id,
+        idempotencyKey: `apply-config:${service.id}:${randomToken(12)}`,
+        correlationId: randomToken(12),
+        payload: {
+          serviceId: service.id,
+          containerId: service.containerId ?? '',
+          containerName: service.containerName ?? '',
+        } satisfies Prisma.InputJsonValue,
+      },
+      select: { id: true, status: true, type: true, createdAt: true },
+    });
+    await this.audit.record({
+      workspaceId: actor.workspaceId,
+      actorUserId: actor.userId,
+      action: 'service.config_apply_requested',
+      targetType: 'service',
+      targetId: service.id,
+      metadata: { operationId: operation.id },
+    });
+    return operation;
   }
 
   async act(

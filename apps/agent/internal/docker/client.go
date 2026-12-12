@@ -124,6 +124,12 @@ func (c *Client) ImageDigest(ctx context.Context, image string) (string, error) 
 	return payload.ID, nil
 }
 
+type Mount struct {
+	Source      string
+	Destination string
+	ReadOnly    bool
+}
+
 type ContainerSpec struct {
 	Name         string
 	Image        string
@@ -132,6 +138,8 @@ type ContainerSpec struct {
 	PidsLimit    int
 	InternalPort int
 	Labels       map[string]string
+	Env          []string
+	Mounts       []Mount
 }
 
 type ContainerState struct {
@@ -179,9 +187,18 @@ func (c *Client) EnsureContainer(ctx context.Context, spec ContainerSpec) (strin
 	if spec.InternalPort > 0 {
 		exposed[fmt.Sprintf("%d/tcp", spec.InternalPort)] = struct{}{}
 	}
+	binds := make([]string, 0, len(spec.Mounts))
+	for _, mount := range spec.Mounts {
+		suffix := ""
+		if mount.ReadOnly {
+			suffix = ":ro"
+		}
+		binds = append(binds, mount.Source+":"+mount.Destination+suffix)
+	}
 	body := map[string]any{
 		"Image":        spec.Image,
 		"Labels":       spec.Labels,
+		"Env":          spec.Env,
 		"ExposedPorts": exposed,
 		"HostConfig": map[string]any{
 			"Memory":         int64(spec.MemoryMB) * 1024 * 1024,
@@ -193,6 +210,7 @@ func (c *Client) EnsureContainer(ctx context.Context, spec ContainerSpec) (strin
 			"NetworkMode":    "bridge",
 			"RestartPolicy":  map[string]any{"Name": "unless-stopped"},
 			"ReadonlyRootfs": false,
+			"Binds":          binds,
 		},
 	}
 	var created createdContainer

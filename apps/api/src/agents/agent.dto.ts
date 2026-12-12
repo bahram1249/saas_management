@@ -40,6 +40,10 @@ export class AgentCapabilitiesDto {
   @IsString()
   @MaxLength(40)
   agentVersion!: string;
+
+  @IsOptional()
+  @IsIn(['unsupported', 'xfs-project', 'loopback-ext4'])
+  quotaBackend?: string;
 }
 
 export class EnrollAgentDto {

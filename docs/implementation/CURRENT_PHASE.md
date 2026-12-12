@@ -1,6 +1,6 @@
 # Current Phase
 
-Status: NOT_STARTED
+Status: IN_PROGRESS
 Phase: 07 — Persistent Storage, Files and Configuration
 Activated: 2026-12-12
 
@@ -14,7 +14,7 @@ Make service data and protected configuration independent of container/deploymen
 
 ## Active work
 
-Not started. Phase 07 begins with TASK-07-001: volume model/provisioning/attachment through the agent, then quota enforcement, protected paths, env var scopes/encryption and apply changes.
+Environment variables are complete and verified (encryption, scopes/precedence, import, apply/restart, UI). Remaining: volume model/provisioning, real quota enforcement, protected-path enforcement and storage UI. Blocked on a Linux host with a verifiable quota backend for final acceptance.
 
 ## Files of interest
 

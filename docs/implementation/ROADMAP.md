@@ -11,7 +11,7 @@ Delivery order is dependency-driven. A phase is complete only when its phase fil
 | 04 | Infrastructure Management and Server Agent | 02–03 | COMPLETED |
 | 05 | Container Lifecycle Engine | 04 | COMPLETED |
 | 06 | Service Marketplace and Runtime Management | 05, 07 | NOT_STARTED (blocked by 07 for stateful templates) |
-| 07 | Persistent Storage, Files and Configuration | 05 | NOT_STARTED (next) |
+| 07 | Persistent Storage, Files and Configuration | 05 | IN_PROGRESS (env done; volumes blocked by BLK-011) |
 | 08 | Networking, Domains, DNS and SSL | 05–07 | NOT_STARTED |
 | 09 | Deployment Engine and Professional CLI | 05, 07, 08 | NOT_STARTED |
 | 10 | Logs, Terminal, Monitoring and Notifications | 05, 09 | NOT_STARTED |

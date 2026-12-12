@@ -11,11 +11,11 @@
 
 | Suite | Location | Runner | State |
 | --- | --- | --- | --- |
-| API integration | `apps/api/test/*.spec.ts` | Vitest + Supertest + PostgreSQL (`abarhost_test`) | 23 passing |
+| API integration | `apps/api/test/*.spec.ts` | Vitest + Supertest + PostgreSQL (`abarhost_test`) | 25 passing |
 | Agent policy | `apps/agent/internal/policy` | `go test` | passing |
 | CLI config/client | `apps/cli/internal/*` | `go test` | passing |
 | Worker cleanup | `apps/worker/src/cleanup.test.ts` | Vitest | passing |
-| Browser E2E | `infrastructure/scripts/verify-ui.mjs` + `verify-services.mjs` | Playwright + Chrome | 27 + 5 checks passing (manual run) |
+| Browser E2E | `verify-ui` + `verify-services` + `verify-config-ui` | Playwright + Chrome | 27 + 5 + 3 checks passing (manual run) |
 | Formatting | `pnpm lint` | Prettier | passing |
 
 ## Isolation test database

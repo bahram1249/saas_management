@@ -1,7 +1,7 @@
 # Implementation Progress
 
 Last updated: 2026-12-12
-Current phase: **07 — Persistent Storage, Files and Configuration (NOT_STARTED)**
+Current phase: **07 — Persistent Storage, Files and Configuration (IN_PROGRESS)**
 
 Counts are derived from task checklists in `docs/implementation/phases/`. Do not round up. A phase marked COMPLETED has verified acceptance evidence in its phase file.
 
@@ -14,7 +14,7 @@ Counts are derived from task checklists in `docs/implementation/phases/`. Do not
 | 04 Infrastructure | COMPLETED | 12 | 12 | Real Go agent enrollment/heartbeat/probe/revoke; admin UI |
 | 05 Containers | COMPLETED | 9 | 10 | Real Docker lifecycle + limits + digest + failure/reconcile + UI; registry-credential scope deferred to 07 |
 | 06 Marketplace | NOT_STARTED | 0 | 10 | Depends on 07 for stateful templates |
-| 07 Storage/Config | NOT_STARTED | 0 | 11 | Next phase |
+| 07 Storage/Config | IN_PROGRESS | 4 | 11 | Env encryption/apply verified; volumes/quota blocked on Linux host |
 | 08 Networking/SSL | NOT_STARTED | 0 | 10 | — |
 | 09 Deployment/CLI | NOT_STARTED | 0 | 10 | — |
 | 10 Observability | NOT_STARTED | 0 | 10 | — |
@@ -27,22 +27,22 @@ Counts are derived from task checklists in `docs/implementation/phases/`. Do not
 | 17 Production Readiness | NOT_STARTED | 0 | 9 | — |
 | 18 Final Audit | NOT_STARTED | 0 | 7 | — |
 
-Overall: **65 / 194 tasks accepted** (33.5%). Percentages are task-count only.
+Overall: **69 / 194 tasks accepted** (35.6%). Percentages are task-count only.
 
 ## Verified in this session
 
 - Docs: Phases 00–05 tracked; 32 browser checks, 23 API tests, Go tests, worker test.
 - Phase 04: real Go agent enrolled against the API with a one-time token, heartbeat/capabilities, nonce replay rejection, admin probe operation executed by the agent and stored idempotently, revocation, timeout retry/failure, placement eligibility, admin servers UI.
-- API: 23 integration tests pass on `abarhost_test`.
+- API: 25 integration tests pass on `abarhost_test`.
 - Worker: cleanup/timeout job runtime verified against Redis.
 - Go: agent state/policy tests + CLI config/client tests; binaries build.
 - Builds: API, worker, customer, admin.
-- Browser: 27/27 platform checks + 5/5 service lifecycle checks; screenshots `/tmp/abarhost-verify` (login, dashboard fa/en/dark/mobile, projects, services, team, tokens, admin overview/servers/enrollment, denial).
+- Browser: 27/27 platform checks + 5/5 container lifecycle + 3/3 config UI checks; screenshots `/tmp/abarhost-verify`.
 - Health: `/api/health` ok/db up; OpenAPI served.
 
 ## Not yet implemented (do not claim)
 
-Service marketplace, volumes/env config, domains/TLS, deployments/CLI, logs/terminal/metrics, notifications, backups, shared services, billing, full admin, advanced features, production hardening. (Core custom-container lifecycle is implemented.)
+Service marketplace, volumes/quota, domains/TLS, deployments/CLI, logs/terminal/metrics, notifications, backups, shared services, billing, full admin, advanced features, production hardening. (Core custom-container lifecycle and encrypted env config are implemented.)
 
 ## Verification environment
 

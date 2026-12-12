@@ -7,6 +7,7 @@ import { randomToken, sha256 } from '../common/security';
 import type { AgentContext } from './agent.types';
 import type { AgentHeartbeatDto, EnrollAgentDto } from './agent.dto';
 import type { OperationResultDto } from '../infrastructure/operation.dto';
+import { VariablesService } from '../variables/variables.service';
 
 const PROTOCOL_VERSION = 1;
 const HEARTBEAT_SECONDS = 15;
@@ -16,6 +17,7 @@ export class AgentService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly variables: VariablesService,
   ) {}
 
   async enroll(dto: EnrollAgentDto) {
@@ -95,6 +97,7 @@ export class AgentService {
           arch: capabilities.arch,
           os: capabilities.os,
           agentVersion: capabilities.agentVersion,
+          volumeQuotaBackend: capabilities.quotaBackend ?? 'unsupported',
           lastHeartbeatAt: new Date(),
         },
       });
@@ -128,6 +131,7 @@ export class AgentService {
       data.diskMb = dto.capabilities.diskMb;
       data.arch = dto.capabilities.arch;
       data.os = dto.capabilities.os;
+      data.volumeQuotaBackend = dto.capabilities.quotaBackend ?? 'unsupported';
     }
 
     const [, server] = await this.prisma.$transaction([
@@ -199,6 +203,54 @@ export class AgentService {
         },
       });
     }
+  }
+
+  async containerConfig(serverId: string, serviceId: string) {
+    const service = await this.prisma.service.findFirst({
+      where: { id: serviceId, serverId, deletedAt: null },
+      select: {
+        id: true,
+        workspaceId: true,
+        projectId: true,
+        environmentId: true,
+        containerName: true,
+        image: true,
+        cpuMillicores: true,
+        memoryMb: true,
+        internalPort: true,
+        configVersion: true,
+      },
+    });
+    if (!service || !service.containerName) {
+      throw new AppException(ErrorCodes.SERVICE_NOT_FOUND, 'Service not found on this agent', 404);
+    }
+    const [resolved, volumes] = await Promise.all([
+      this.variables.resolveForService(service.id),
+      this.prisma.volume.findMany({
+        where: { serviceId: service.id, status: 'READY' },
+        select: { id: true, mountPath: true, readOnly: true, workspaceId: true },
+      }),
+    ]);
+    return {
+      serviceId: service.id,
+      workspaceId: service.workspaceId,
+      projectId: service.projectId,
+      environmentId: service.environmentId,
+      containerName: service.containerName,
+      image: service.image ?? '',
+      cpuMillicores: service.cpuMillicores,
+      memoryMb: service.memoryMb,
+      internalPort: service.internalPort ?? 0,
+      configVersion: resolved.configVersion,
+      env: resolved.env,
+      volumes: volumes
+        .filter((volume) => volume.mountPath)
+        .map((volume) => ({
+          source: `/var/lib/abarhost/volumes/${volume.workspaceId}/${volume.id}`,
+          destination: volume.mountPath as string,
+          readOnly: volume.readOnly,
+        })),
+    };
   }
 
   async nextOperation(serverId: string) {
@@ -325,7 +377,9 @@ export class AgentService {
         1000,
       );
       const nextStatus =
-        type === 'STOP_SERVICE' || type === 'RESTART_SERVICE' ? 'UNHEALTHY' : 'FAILED';
+        type === 'STOP_SERVICE' || type === 'RESTART_SERVICE' || type === 'APPLY_CONFIG'
+          ? 'UNHEALTHY'
+          : 'FAILED';
       await this.prisma.service.update({
         where: { id: serviceId },
         data: { runtimeStatus: nextStatus, lastError: message },
@@ -333,10 +387,17 @@ export class AgentService {
       return;
     }
 
-    if (type === 'CREATE_SERVICE' || type === 'START_SERVICE' || type === 'RESTART_SERVICE') {
+    if (
+      type === 'CREATE_SERVICE' ||
+      type === 'APPLY_CONFIG' ||
+      type === 'START_SERVICE' ||
+      type === 'RESTART_SERVICE'
+    ) {
       const result = (dto.result ?? {}) as Record<string, unknown>;
       const containerId = typeof result.containerId === 'string' ? result.containerId : undefined;
       const imageDigest = typeof result.imageDigest === 'string' ? result.imageDigest : undefined;
+      const configVersion =
+        typeof result.configVersion === 'number' ? result.configVersion : undefined;
       await this.prisma.service.update({
         where: { id: serviceId },
         data: {
@@ -345,6 +406,7 @@ export class AgentService {
           lastError: null,
           ...(containerId ? { containerId } : {}),
           ...(imageDigest ? { imageDigest } : {}),
+          ...(configVersion ? { appliedConfigVersion: configVersion } : {}),
         },
       });
       return;

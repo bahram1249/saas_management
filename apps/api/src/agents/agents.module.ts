@@ -5,11 +5,12 @@ import { AgentAuthGuard } from './agent-auth.guard';
 import { ServerHealthService } from './server-health.service';
 import { OperationSweeperService } from './operation-sweeper.service';
 import { PlacementService } from './placement.service';
+import { VariablesModule } from '../variables/variables.module';
 import { PrismaModule } from '../prisma/prisma.module';
 import { AuditModule } from '../audit/audit.module';
 
 @Module({
-  imports: [PrismaModule, AuditModule],
+  imports: [PrismaModule, AuditModule, VariablesModule],
   controllers: [AgentEnrollmentController, AgentGatewayController],
   providers: [
     AgentService,

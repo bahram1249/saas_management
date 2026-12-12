@@ -231,6 +231,8 @@ model Service {
   healthPath      String?
   publiclyExposed Boolean        @default(false)
   currentDeploymentId String?
+  configVersion       Int            @default(1)
+  appliedConfigVersion Int           @default(0)
   containerId     String?
   containerName   String?        @unique
   lastError       String?
@@ -298,6 +300,8 @@ model InfrastructureServer {
   diskMb                Int
   reservedCpuMillicores Int          @default(0)
   reservedMemoryMb      Int          @default(0)
+  reservedDiskMb        Int          @default(0)
+  volumeQuotaBackend    String?
   arch                  String       @default("amd64")
   os                    String?
   agentVersion          String?
@@ -437,9 +441,11 @@ model Volume {
   mountPath   String?
   readOnly    Boolean      @default(false)
   status      VolumeStatus @default(CREATING)
+  quotaBackend String?
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
 
+  @@unique([workspaceId, name])
   @@unique([serviceId, name])
   @@index([workspaceId])
 }

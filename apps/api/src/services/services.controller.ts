@@ -44,6 +44,17 @@ export class ServicesController {
   }
 
   @MinRole('DEVELOPER')
+  @Post('services/:serviceId/apply-config')
+  applyConfig(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentWorkspace() workspace: WorkspaceContext,
+    @Param('projectId') projectId: string,
+    @Param('serviceId') serviceId: string,
+  ) {
+    return this.services.applyConfig(this.actor(auth, workspace), projectId, serviceId);
+  }
+
+  @MinRole('DEVELOPER')
   @Post('services/:serviceId/start')
   start(
     @CurrentAuth() auth: AuthContext,

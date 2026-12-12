@@ -343,7 +343,14 @@ export function ProjectView({
                   <CardHeader className="gap-2">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <CardTitle className="truncate text-sm">{service.name}</CardTitle>
+                        <CardTitle className="truncate text-sm">
+                          <Link
+                            href={`/projects/${project.id}/services/${service.id}`}
+                            className="transition-colors hover:text-accent-ink"
+                          >
+                            {service.name}
+                          </Link>
+                        </CardTitle>
                         <p
                           className="mt-0.5 truncate font-mono text-[10px] text-ink-faint"
                           dir="ltr"

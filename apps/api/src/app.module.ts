@@ -14,12 +14,15 @@ import { AdminModule } from './admin/admin.module';
 import { InfrastructureModule } from './infrastructure/infrastructure.module';
 import { AgentsModule } from './agents/agents.module';
 import { ServicesModule } from './services/services.module';
+import { VariablesModule } from './variables/variables.module';
+import { SecurityModule } from './security/security.module';
 import { HealthModule } from './health/health.module';
 import { AuthGuard } from './auth/auth.guard';
 import { CsrfGuard } from './common/csrf.guard';
 
 @Module({
   imports: [
+    SecurityModule,
     ConfigModule.forRoot({
       isGlobal: true,
       cache: true,
@@ -37,6 +40,7 @@ import { CsrfGuard } from './common/csrf.guard';
     InfrastructureModule,
     AgentsModule,
     ServicesModule,
+    VariablesModule,
     HealthModule,
   ],
   providers: [

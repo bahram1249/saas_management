@@ -80,6 +80,8 @@ export interface ServiceSummary {
   containerName: string | null;
   lastError: string | null;
   lastStartedAt: string | null;
+  configVersion: number;
+  appliedConfigVersion: number;
   deletedAt: string | null;
   createdAt: string;
   updatedAt: string;

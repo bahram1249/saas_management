@@ -4,7 +4,7 @@ Persian-first multi-tenant SaaS container hosting platform. Customers deploy app
 
 ## Status
 
-Phases 00–05 complete and verified (docs, design system, foundation, SaaS core, infrastructure + agent protocol, real container lifecycle). See [`docs/implementation/PROGRESS.md`](docs/implementation/PROGRESS.md) for what is actually implemented and verified. Do not treat roadmap items as shipped features.
+Phases 00–05 complete and Phase 07 env/config complete (storage quota pending Linux host) (docs, design system, foundation, SaaS core, infrastructure + agent protocol, real container lifecycle). See [`docs/implementation/PROGRESS.md`](docs/implementation/PROGRESS.md) for what is actually implemented and verified. Do not treat roadmap items as shipped features.
 
 ## Stack
 

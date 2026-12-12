@@ -52,6 +52,27 @@ type ContainerReport struct {
 	Health       string `json:"health,omitempty"`
 }
 
+type Mount struct {
+	Source      string `json:"source"`
+	Destination string `json:"destination"`
+	ReadOnly    bool   `json:"readOnly"`
+}
+
+type ServiceConfig struct {
+	ServiceID     string            `json:"serviceId"`
+	WorkspaceID   string            `json:"workspaceId"`
+	ProjectID     string            `json:"projectId"`
+	EnvironmentID string            `json:"environmentId"`
+	ContainerName string            `json:"containerName"`
+	Image         string            `json:"image"`
+	CPUMillicores int               `json:"cpuMillicores"`
+	MemoryMB      int               `json:"memoryMb"`
+	InternalPort  int               `json:"internalPort"`
+	ConfigVersion int               `json:"configVersion"`
+	Env           map[string]string `json:"env"`
+	Volumes       []Mount           `json:"volumes"`
+}
+
 type Operation struct {
 	ID            string         `json:"id"`
 	Type          string         `json:"type"`
@@ -105,6 +126,12 @@ func (c *Client) NextOperation() (*Operation, error) {
 		return nil, nil
 	}
 	return &operation, nil
+}
+
+func (c *Client) ServiceConfig(serviceID string) (ServiceConfig, error) {
+	var config ServiceConfig
+	err := c.do(http.MethodGet, "/api/agent/services/"+serviceID+"/container-config", nil, true, &config)
+	return config, err
 }
 
 func (c *Client) ReportResult(operationID, status string, result map[string]any, errorCode, errorMessage string) error {
