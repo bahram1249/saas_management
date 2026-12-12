@@ -7,6 +7,8 @@ source "$(dirname "$0")/lib.sh"
 DNS_PORT="${ABARHOST_DNS_PORT:-1053}"
 ZONE_FILE="${REPO_ROOT}/infrastructure/docker/coredns/zones/db.abarhost.test"
 COOKIE="$(mktemp)"
+ZONE_BACKUP="$(mktemp)"
+cp "$ZONE_FILE" "$ZONE_BACKUP"
 DOMAIN_ID=""
 DOMAIN_NAME=""
 
@@ -15,10 +17,10 @@ cleanup() {
     curl -sS -X DELETE "${API_URL}/api/workspaces/${WORKSPACE_ID}/domains/${DOMAIN_ID}" \
       -H 'Origin: http://localhost:3000' -b "$COOKIE" >/dev/null 2>&1 || true
   fi
-  if [[ -n "$DOMAIN_NAME" && -f "$ZONE_FILE" ]]; then
-    python3 -c 'import pathlib,sys; p=pathlib.Path(sys.argv[1]); p.write_text("\n".join(line for line in p.read_text().splitlines() if f"_abarhost.{sys.argv[2]}" not in line) + "\n")' "$ZONE_FILE" "$DOMAIN_NAME" 2>/dev/null || true
+  if [[ -f "$ZONE_BACKUP" ]]; then
+    cp "$ZONE_BACKUP" "$ZONE_FILE" 2>/dev/null || true
   fi
-  rm -f "$COOKIE"
+  rm -f "$COOKIE" "$ZONE_BACKUP"
 }
 trap cleanup EXIT
 

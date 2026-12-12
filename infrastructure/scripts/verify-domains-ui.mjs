@@ -1,10 +1,12 @@
 import { chromium } from 'playwright';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { copyFileSync, readFileSync, writeFileSync, mkdirSync, unlinkSync } from 'node:fs';
 
 const WEB = 'http://localhost:3000';
 const API = 'http://localhost:4000';
 const ZONE = 'infrastructure/docker/coredns/zones/db.abarhost.test';
+const ZONE_BACKUP = '/tmp/abarhost-domain-zone.backup';
+copyFileSync(ZONE, ZONE_BACKUP);
 const fqdn = `ui-${Date.now()}.abarhost.test`;
 mkdirSync('/tmp/abarhost-verify', { recursive: true });
 
@@ -93,14 +95,8 @@ try {
       headers: { Cookie: cookie, Origin: WEB },
     }).catch(() => undefined);
   }
-  const zone = readFileSync(ZONE, 'utf8');
-  writeFileSync(
-    ZONE,
-    zone
-      .split('\n')
-      .filter((line) => !line.includes(`_abarhost.${fqdn}`))
-      .join('\n'),
-  );
+  copyFileSync(ZONE_BACKUP, ZONE);
+  unlinkSync(ZONE_BACKUP);
   execFileSync('docker', ['restart', 'abarhost-coredns'], { stdio: 'ignore' });
   await browser.close();
 }

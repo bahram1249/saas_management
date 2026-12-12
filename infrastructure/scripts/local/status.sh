@@ -13,7 +13,8 @@ fi
 echo
 vm_shell bash -lc '
   echo "docker: $(docker --version 2>/dev/null || echo missing)"
-  echo "agent:  $(systemctl is-active abarhost-agent 2>/dev/null || echo not-installed)"
+  agent_state=$(systemctl is-active abarhost-agent 2>/dev/null || true)
+  echo "agent:  ${agent_state:-not-installed}"
   echo "xfs:    $(mount | grep " /var/lib/abarhost/volumes " || echo not-mounted)"
   echo "quota:  $(xfs_quota -x -c "state -p" /var/lib/abarhost/volumes 2>/dev/null | head -1 || echo unavailable)"
   echo "df:     $(df -h /var/lib/abarhost/volumes 2>/dev/null | tail -1 || true)"
