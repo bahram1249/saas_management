@@ -18,7 +18,7 @@ Counts are derived from task checklists in `docs/implementation/phases/`. Do not
 | 08 Networking/SSL | IN_PROGRESS | 1 | 10 | DNS TXT domain ownership + CoreDNS E2E verified; Traefik/ACME/UI pending |
 | 09 Deployment/CLI | NOT_STARTED | 0 | 10 | — |
 | 10 Observability | IN_PROGRESS | 0 | 10 | Control-plane Prometheus metrics/scrape verified; workload logs/metrics/UI pending |
-| 11 Backups | NOT_STARTED | 0 | 9 | — |
+| 11 Backups | IN_PROGRESS | 0 | 9 | MinIO put/get/checksum E2E verified; backup engine/restore pending |
 | 12 Shared Services | NOT_STARTED | 0 | 10 | — |
 | 13 Billing | IN_PROGRESS | 1 | 10 | Simulator wallet top-up/callbacks/UI verified; plans/invoices/entitlements/real gateway pending |
 | 14 Admin Platform | NOT_STARTED | 0 | 10 | — |
@@ -50,6 +50,7 @@ Overall: **82 / 194 tasks accepted** (42.3%). Percentages are task-count only.
 - Observability: control-plane `/api/metrics` and local Prometheus scrape verified (`pnpm test:e2e:observability`); workload logs/Loki/Alloy/Grafana remain.
 - Security: baseline suite passes (`pnpm test:e2e:security`) covering headers, CORS, CSRF, 401 boundaries, agent policy and metrics PII; SSRF/archive/terminal/billing/dependency checks remain.
 - Billing: local payment simulator top-up (signed, expiring, idempotent callbacks) and wallet UI verified; plans/invoices/entitlements/real gateway remain.
+- Backup dependency: MinIO object storage put/get/checksum/delete verified; product backup/restore engine remains.
 - Local storage persistence: XFS agent marker + container marker survived a real Lima VM reboot; quota enforcement remained active.
 
 ## Not yet implemented (do not claim)

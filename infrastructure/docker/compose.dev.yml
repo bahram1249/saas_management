@@ -77,8 +77,24 @@ services:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - abarhost_prometheus:/prometheus
 
+  minio:
+    image: pgsty/minio:latest
+    container_name: abarhost-minio
+    profiles: ["backup"]
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: abarhost
+      MINIO_ROOT_PASSWORD: abarhost_dev_minio_only
+    volumes:
+      - abarhost_minio:/data
+
 volumes:
   abarhost_pgdata:
   abarhost_redis:
   abarhost_mailpit:
   abarhost_prometheus:
+  abarhost_minio:

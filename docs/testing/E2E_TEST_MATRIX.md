@@ -31,6 +31,7 @@ Status taxonomy (never collapse into a single "done"):
 | OFFLINE-02 | APT offline install | `ABARHOST_OFFLINE=1 pnpm infra:setup` | Lima VM | LOCAL_E2E_PASSED | 70 cached `.deb` / 176 MB; Docker 29.1.3 + xfsprogs installed with `--no-download --no-upgrade` |
 | OFFLINE-03 | ARM64 image cache | `pnpm infra:cache:prefetch images core` + sync | macOS Docker + Lima | LOCAL_E2E_PASSED | redis/nginx/postgres/minio tarballs loaded; Redis ran with `--network none` |
 | OFFLINE-04 | Builder VM + BuildKit | `ABARHOST_OFFLINE=1 pnpm infra:builder:setup` | hosting-builder Lima VM | LOCAL_E2E_PASSED | buildx 0.30.1; offline `FROM scratch` `docker build` passed |
+| BKP-00 | Local MinIO object storage | `pnpm test:e2e:backup-storage` | macOS + MinIO container | LOCAL_E2E_PASSED | 2 MiB put/get SHA-256 match/delete/bucket removal |
 | BILL-01 | Wallet top-up payment simulator | `pnpm test:e2e:billing:ui` + API tests | macOS + API + Chrome | SIMULATOR_E2E_PASSED | success/failure/invalid/expired/replayed callbacks, single credit, wallet UI; cancel/real gateway pending |
 | SEC-00 | Baseline security suite | `pnpm test:e2e:security` | macOS API + PostgreSQL + Go | LOCAL_E2E_PASSED | API/agent tests, headers, CORS, CSRF, 401 boundaries, metrics PII scan |
 | OBS-00 | Control-plane Prometheus scrape | `pnpm test:e2e:observability` | macOS API + Prometheus container | LOCAL_E2E_PASSED | `/api/metrics`, target up, HTTP counter scraped, no tenant labels |
@@ -55,7 +56,7 @@ Status taxonomy (never collapse into a single "done"):
 | NET-04 | certificate renewal/replacement/failure | Pebble | public CA pending |
 | BUILD-01 | Dockerfile/Nest/Next builds, registry, rollback | hosting-builder | AMD64 native build separate |
 | OBS-01 | Workload metrics/logs isolation (Loki/Alloy/cAdvisor) | observability profile | — |
-| BKP-01 | backup/restore/retention/recovery | backup MinIO | off-site production storage pending |
+| BKP-01 | Backup/restore/retention/recovery engine | backup MinIO | off-site production storage pending |
 | SEC-01 | SSRF/archive/terminal/billing/dependency security | local | production security assessment pending |
 | DR-01 | VM/agent/container failures and recovery | local | production RPO/RTO pending |
 

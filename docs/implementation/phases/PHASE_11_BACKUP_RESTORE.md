@@ -1,6 +1,6 @@
 # Phase 11 - Backup and Restore
 
-Status: NOT_STARTED
+Status: IN_PROGRESS
 
 ## Objective
 
@@ -54,12 +54,15 @@ Real DB/volume backup+restore drills; integrity; retention.
 
 ## Verification Results
 
-Not started.
+- Local backup object storage verified: MinIO starts under the `backup` profile, and `pnpm test:e2e:backup-storage` wrote a 2 MiB object, read it back with a matching SHA-256, deleted it and removed the bucket.
+- This verifies the storage dependency only. No Backup model/API, scheduling, encryption, retention, restore pipeline, UI or cross-tenant tests exist yet.
 
 ## Known Issues
 
-None recorded.
+- Product backup/restore is not implemented: no backup policies, adapters, encryption, retention or restore drills.
+- Local MinIO uses development-only credentials and is not production storage.
+- Off-site/immutable storage and restore verification remain external.
 
 ## Completion Summary
 
-Not complete.
+Not complete: 0/9 tasks. Only the local object-storage dependency is verified.

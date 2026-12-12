@@ -50,7 +50,9 @@
     "infra:observability": "docker compose -f infrastructure/docker/compose.dev.yml --profile observability up -d prometheus",
     "test:e2e:observability": "bash infrastructure/scripts/local/test-observability.sh",
     "test:e2e:security": "bash infrastructure/scripts/local/test-security.sh",
-    "test:e2e:billing:ui": "node infrastructure/scripts/verify-billing-ui.mjs"
+    "test:e2e:billing:ui": "node infrastructure/scripts/verify-billing-ui.mjs",
+    "infra:backup": "docker compose -f infrastructure/docker/compose.dev.yml --profile backup up -d minio",
+    "test:e2e:backup-storage": "bash infrastructure/scripts/local/test-backup-storage.sh"
   },
   "devDependencies": {
     "concurrently": "9.2.1",

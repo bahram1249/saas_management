@@ -5,6 +5,7 @@ All notable changes to AbarHost. Format follows Keep a Changelog; versions follo
 ## [Unreleased]
 
 ### Added
+- Local backup object-storage profile (`infra:backup`) and `test:e2e:backup-storage`: real MinIO put/get/checksum/delete cycle. Product backup engine remains pending.
 - Local payment simulator: signed/expiring callbacks, exactly-once wallet credit, failed/cancelled-free settlement, billing summary and a customer wallet/top-up UI with browser E2E. Not a production gateway.
 - Cross-cutting security suite (`pnpm test:e2e:security`): API/agent tests, security headers, CORS origin boundary, CSRF, unauthenticated 401 boundaries and metrics PII scan.
 - Prometheus control-plane metrics endpoint (`/api/metrics`, feature-gated, optional scrape token), bounded HTTP labels, local Prometheus scrape profile (`pnpm infra:observability`) and observability E2E.

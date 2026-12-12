@@ -11,7 +11,7 @@ Local stack is split into independently runnable profiles so an 8 GB machine nev
 | `dns` | CoreDNS (implemented), Traefik, Pebble ACME | Domain ownership verified via TXT; routing/TLS planned |
 | `build` | `hosting-builder` Lima VM, BuildKit, local registry | Deployment/build tests (planned) |
 | `observability` | Prometheus (implemented), Grafana, Loki, Alloy | Control-plane scrape verified; workload metrics/logs planned |
-| `backup` | MinIO backup instance (separate volume/credentials) | Backup/restore E2E (planned) |
+| `backup` | MinIO object store (dev credentials) | Put/get/checksum verified; backup engine planned |
 | `billing` | Local wallet top-up simulator in the API | Simulator E2E verified; plans/invoices/real gateway planned |
 | `notifications` | Mailpit | Email E2E (planned) |
 | `security` | Security test harness only | Isolation/abuse tests |
@@ -49,6 +49,7 @@ Production equivalent: a real XFS filesystem mounted with `prjquota`, or the app
 | Traefik (profile dns) | 80/443 |
 | Pebble ACME | 14000 |
 | Mailpit | 8025/1025 |
+| MinIO (profile backup) | 9000/9001 |
 | local registry | 5001 |
 | Prometheus (profile observability) | 9090 |
 | Grafana (planned) | 3300 |
