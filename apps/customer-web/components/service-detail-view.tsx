@@ -17,6 +17,19 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { ServiceSummary } from '@abarhost/contracts';
+
+type Volume = {
+  id: string;
+  name: string;
+  sizeMb: number;
+  usedMb: number;
+  mountPath: string | null;
+  readOnly: boolean;
+  status: 'CREATING' | 'READY' | 'EXPANDING' | 'DELETING' | 'FAILED';
+  quotaBackend: string | null;
+  serviceId: string | null;
+  createdAt: string;
+};
 import {
   Alert,
   Badge,
@@ -84,6 +97,16 @@ export function ServiceDetailView({
   const [deleting, setDeleting] = useState(false);
   const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [volumes, setVolumes] = useState<Volume[]>([]);
+  const [volumeError, setVolumeError] = useState<string | null>(null);
+  const [volumeOpen, setVolumeOpen] = useState(false);
+  const [volumeName, setVolumeName] = useState('');
+  const [volumeSize, setVolumeSize] = useState('1024');
+  const [volumeMount, setVolumeMount] = useState('/data');
+  const [savingVolume, setSavingVolume] = useState(false);
+  const [volumeActionId, setVolumeActionId] = useState<string | null>(null);
+  const [deleteVolumeTarget, setDeleteVolumeTarget] = useState<Volume | null>(null);
+  const quotaSupported = service.server?.volumeQuotaBackend === 'loopback-ext4';
 
   const scopeId =
     scope === 'SERVICE' ? service.id : scope === 'ENVIRONMENT' ? service.environmentId : projectId;
@@ -103,10 +126,37 @@ export function ServiceDetailView({
     }
   }
 
+  async function loadVolumes() {
+    try {
+      const response = await browserApi.get<{ items: Volume[] }>(
+        `/workspaces/${workspaceId}/volumes?serviceId=${service.id}`,
+      );
+      setVolumes(response.items);
+    } catch (error) {
+      setVolumeError(errorText(locale, error));
+    }
+  }
+
   useEffect(() => {
     void loadVariables();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scope, scopeId]);
+
+  useEffect(() => {
+    void loadVolumes();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [service.id]);
+
+  useEffect(() => {
+    if (!volumes.some((volume) => volume.status === 'CREATING' || volume.status === 'DELETING'))
+      return;
+    const timer = window.setInterval(() => {
+      void loadVolumes();
+      router.refresh();
+    }, 4000);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [volumes, router]);
 
   const configOutOfSync = service.configVersion > service.appliedConfigVersion;
   useEffect(() => {
@@ -156,6 +206,63 @@ export function ServiceDetailView({
       setVariableError(errorText(locale, error));
     } finally {
       setDeleting(false);
+    }
+  }
+
+  async function createVolume(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setVolumeError(null);
+    setSavingVolume(true);
+    try {
+      await browserApi.post(`/workspaces/${workspaceId}/volumes`, {
+        serviceId: service.id,
+        name: volumeName.trim(),
+        sizeMb: Number(volumeSize),
+        mountPath: volumeMount.trim(),
+      });
+      toast.success(t('serviceDetail.volumeCreated'));
+      setVolumeOpen(false);
+      setVolumeName('');
+      await loadVolumes();
+      router.refresh();
+    } catch (error) {
+      setVolumeError(errorText(locale, error));
+    } finally {
+      setSavingVolume(false);
+    }
+  }
+
+  async function detachVolume(volume: Volume) {
+    setVolumeActionId(volume.id);
+    setVolumeError(null);
+    try {
+      await browserApi.post(`/workspaces/${workspaceId}/volumes/${volume.id}/detach`, {});
+      toast.success(t('serviceDetail.detached'));
+      await loadVolumes();
+      router.refresh();
+    } catch (error) {
+      setVolumeError(errorText(locale, error));
+    } finally {
+      setVolumeActionId(null);
+    }
+  }
+
+  async function deleteVolume() {
+    if (!deleteVolumeTarget) return;
+    setVolumeActionId(deleteVolumeTarget.id);
+    setVolumeError(null);
+    try {
+      await browserApi.delete(`/workspaces/${workspaceId}/volumes/${deleteVolumeTarget.id}`);
+      toast.success(t('services.actionQueued'));
+      setDeleteVolumeTarget(null);
+      window.setTimeout(() => {
+        void loadVolumes();
+        router.refresh();
+      }, 2500);
+    } catch (error) {
+      setVolumeError(errorText(locale, error));
+    } finally {
+      setVolumeActionId(null);
     }
   }
 
@@ -397,17 +504,91 @@ export function ServiceDetailView({
       </Card>
 
       <Card>
-        <CardHeader>
-          <CardTitle>{t('serviceDetail.storage')}</CardTitle>
-          <p className="text-xs text-ink-muted">{t('serviceDetail.storageDesc')}</p>
+        <CardHeader className="flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle>{t('serviceDetail.volumes')}</CardTitle>
+            <p className="mt-1 text-xs text-ink-muted">{t('serviceDetail.volumesDesc')}</p>
+          </div>
+          {canManage && quotaSupported ? (
+            <Button size="sm" variant="secondary" onClick={() => setVolumeOpen(true)}>
+              <Plus />
+              {t('serviceDetail.addVolume')}
+            </Button>
+          ) : null}
         </CardHeader>
-        <CardContent>
-          <EmptyState
-            icon={Layers}
-            title={t('serviceDetail.noVolumes')}
-            description={t('serviceDetail.quotaUnsupported')}
-            className="border-0 bg-transparent px-0 py-4"
-          />
+        <CardContent className="space-y-3 pt-4">
+          {volumeError ? <Alert variant="danger">{volumeError}</Alert> : null}
+          {!quotaSupported ? (
+            <Alert variant="warning">{t('serviceDetail.quotaUnsupported')}</Alert>
+          ) : null}
+          {volumes.length === 0 ? (
+            <EmptyState
+              icon={Layers}
+              title={t('serviceDetail.noVolumes')}
+              description={quotaSupported ? t('serviceDetail.volumesDesc') : undefined}
+              className="border-0 bg-transparent px-0 py-4"
+            />
+          ) : (
+            <div className="divide-y divide-line">
+              {volumes.map((volume) => (
+                <div
+                  key={volume.id}
+                  className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-ink">
+                      {volume.name}
+                      <StatusPill
+                        status={volume.status}
+                        label={dict[`serviceDetail.volumeStatus.${volume.status}`] ?? volume.status}
+                      />
+                      {!volume.serviceId ? (
+                        <Badge tone="neutral">{t('serviceDetail.detached')}</Badge>
+                      ) : null}
+                    </p>
+                    <p className="mt-1 flex flex-wrap gap-2 text-[11px] text-ink-muted">
+                      <bdi dir="ltr" className="font-mono">
+                        {volume.sizeMb} MB
+                      </bdi>
+                      {volume.mountPath ? (
+                        <bdi dir="ltr" className="font-mono">
+                          {volume.mountPath}
+                        </bdi>
+                      ) : null}
+                    </p>
+                  </div>
+                  {canManage ? (
+                    <div className="flex flex-wrap gap-1">
+                      {volume.serviceId ? (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={volumeActionId === volume.id || volume.status !== 'READY'}
+                          onClick={() => void detachVolume(volume)}
+                        >
+                          {t('serviceDetail.detachVolume')}
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="text-danger hover:bg-danger-soft"
+                          disabled={volumeActionId === volume.id}
+                          onClick={() => setDeleteVolumeTarget(volume)}
+                        >
+                          <Trash2 />
+                          {t('serviceDetail.deleteVolume')}
+                        </Button>
+                      )}
+                    </div>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          )}
+          {configOutOfSync ? (
+            <p className="text-[11px] text-warning-ink">{t('serviceDetail.configPending')}</p>
+          ) : null}
         </CardContent>
       </Card>
 
@@ -508,6 +689,90 @@ export function ServiceDetailView({
         }
       >
         {variableError ? <Alert variant="danger">{variableError}</Alert> : null}
+      </Dialog>
+
+      <Dialog
+        open={volumeOpen}
+        onClose={() => setVolumeOpen(false)}
+        title={t('serviceDetail.addVolume')}
+        description={t('serviceDetail.volumesDesc')}
+        closeLabel={t('common.close')}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setVolumeOpen(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button type="submit" form="create-volume-form" loading={savingVolume}>
+              {t('serviceDetail.createVolume')}
+            </Button>
+          </>
+        }
+      >
+        <form id="create-volume-form" onSubmit={createVolume} className="space-y-4">
+          {volumeError ? <Alert variant="danger">{volumeError}</Alert> : null}
+          <FormField label={t('serviceDetail.volumeName')} htmlFor="volume-name" required>
+            <Input
+              id="volume-name"
+              value={volumeName}
+              onChange={(event) => setVolumeName(event.target.value.toLowerCase())}
+              placeholder="data"
+              dir="ltr"
+              className="font-mono text-xs"
+              required
+            />
+          </FormField>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FormField label={t('serviceDetail.volumeSize')} htmlFor="volume-size" required>
+              <Input
+                id="volume-size"
+                type="number"
+                min={64}
+                value={volumeSize}
+                onChange={(event) => setVolumeSize(event.target.value)}
+                dir="ltr"
+                required
+              />
+            </FormField>
+            <FormField label={t('serviceDetail.mountPath')} htmlFor="volume-mount" required>
+              <Input
+                id="volume-mount"
+                value={volumeMount}
+                onChange={(event) => setVolumeMount(event.target.value)}
+                dir="ltr"
+                className="font-mono text-xs"
+                required
+              />
+            </FormField>
+          </div>
+        </form>
+      </Dialog>
+
+      <Dialog
+        open={deleteVolumeTarget !== null}
+        onClose={() => setDeleteVolumeTarget(null)}
+        title={t('serviceDetail.deleteVolume')}
+        description={
+          deleteVolumeTarget
+            ? t('serviceDetail.deleteVolumeConfirm', { name: deleteVolumeTarget.name })
+            : undefined
+        }
+        closeLabel={t('common.close')}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setDeleteVolumeTarget(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              variant="danger"
+              loading={volumeActionId === deleteVolumeTarget?.id}
+              onClick={() => void deleteVolume()}
+            >
+              {t('common.delete')}
+            </Button>
+          </>
+        }
+      >
+        {volumeError ? <Alert variant="danger">{volumeError}</Alert> : null}
       </Dialog>
     </div>
   );

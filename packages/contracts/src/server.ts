@@ -89,7 +89,12 @@ export interface ServiceSummary {
   environmentId: string;
   serverId: string | null;
   environment: { id: string; name: string; slug: string; kind: string };
-  server: { id: string; name: string; status: string } | null;
+  server: {
+    id: string;
+    name: string;
+    status: string;
+    volumeQuotaBackend?: string | null;
+  } | null;
   operationId?: string;
   volumeCount?: number;
 }

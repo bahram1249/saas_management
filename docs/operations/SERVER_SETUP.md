@@ -9,6 +9,7 @@ Status: enrollment/heartbeat/probe implemented and verified with a local agent (
 - Traefik v3 on workload servers (Phase 08)
 - Agent service with access to the Docker socket; the agent never exposes the socket to workloads. Run exactly one agent process per server.
 - Filesystem supporting project quotas for volume quotas (XFS recommended) or approved loopback strategy
+- Loopback mode requires root, `mkfs.ext4`, `mount`, `fallocate`, `umount`, and loop devices. The agent reports `quotaBackend=loopback-ext4` only when available.
 - Time synchronized (chrony/systemd-timesyncd) for replay windows
 
 ## Firewall

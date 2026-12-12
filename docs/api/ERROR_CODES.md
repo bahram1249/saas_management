@@ -96,6 +96,8 @@ Stable codes returned in `error.code`. Clients translate them; the English `mess
 | `VOLUME_NOT_FOUND` | 404 | Volume not in this workspace |
 | `VOLUME_HAS_DATA` | 409 | Delete blocked while volume has data/attachments |
 | `QUOTA_UNSUPPORTED` | 409 | Server lacks real storage quota enforcement |
+| `VOLUME_IN_USE` | 409 | Volume still attached/detach required |
+| `VOLUME_SERVER_MISMATCH` | 409 | Volume and service on different servers |
 
 ## Reserved (phases 06+)
 

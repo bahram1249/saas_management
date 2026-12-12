@@ -40,7 +40,9 @@ const serviceSelect = {
   environmentId: true,
   serverId: true,
   environment: { select: { id: true, name: true, slug: true, kind: true } },
-  server: { select: { id: true, name: true, status: true } },
+  server: {
+    select: { id: true, name: true, status: true, volumeQuotaBackend: true },
+  },
 } satisfies Prisma.ServiceSelect;
 
 type ServiceRow = Prisma.ServiceGetPayload<{ select: typeof serviceSelect }>;

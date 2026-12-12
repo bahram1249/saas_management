@@ -17,6 +17,7 @@ import (
 	"github.com/abarhost/abarhost/apps/agent/internal/controlplane"
 	"github.com/abarhost/abarhost/apps/agent/internal/docker"
 	"github.com/abarhost/abarhost/apps/agent/internal/policy"
+	"github.com/abarhost/abarhost/apps/agent/internal/storage"
 	"github.com/abarhost/abarhost/apps/agent/internal/systeminfo"
 )
 
@@ -145,6 +146,7 @@ func run(args []string) error {
 	client := controlplane.New(*controlPlane)
 	client.Credential = state.Credential
 	caps := systeminfo.Detect(version, *stateDir)
+	volumeManager := storage.New("")
 	dockerClient, dockerErr := docker.New("")
 	if dockerErr != nil {
 		logJSON("warn", "docker is unavailable; container operations will fail", map[string]any{"error": dockerErr.Error()})
@@ -167,7 +169,7 @@ func run(args []string) error {
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
 
 	if *once {
-		if _, err := heartbeatAndDrain(client, dockerClient, caps, state.ServerID); err != nil {
+		if _, err := heartbeatAndDrain(client, dockerClient, volumeManager, caps, state.ServerID); err != nil {
 			return err
 		}
 		return nil
@@ -215,7 +217,7 @@ func run(args []string) error {
 			time.Sleep(2 * time.Second)
 			continue
 		}
-		execute(client, dockerClient, operation, caps)
+		execute(client, dockerClient, volumeManager, operation, caps)
 	}
 }
 
@@ -235,7 +237,7 @@ func heartbeatOnce(client *controlplane.Client, dockerClient *docker.Client, cap
 	return time.Duration(interval) * time.Second, nil
 }
 
-func heartbeatAndDrain(client *controlplane.Client, dockerClient *docker.Client, caps systeminfo.Capabilities, serverID string) (time.Duration, error) {
+func heartbeatAndDrain(client *controlplane.Client, dockerClient *docker.Client, volumes *storage.Manager, caps systeminfo.Capabilities, serverID string) (time.Duration, error) {
 	interval, err := heartbeatOnce(client, dockerClient, caps, serverID)
 	if err != nil {
 		return 0, err
@@ -248,7 +250,7 @@ func heartbeatAndDrain(client *controlplane.Client, dockerClient *docker.Client,
 		if operation == nil {
 			break
 		}
-		execute(client, dockerClient, operation, caps)
+		execute(client, dockerClient, volumes, operation, caps)
 	}
 	return interval, nil
 }
@@ -290,7 +292,7 @@ func collectContainers(client *docker.Client) []controlplane.ContainerReport {
 	return reports
 }
 
-func execute(client *controlplane.Client, dockerClient *docker.Client, operation *controlplane.Operation, caps systeminfo.Capabilities) {
+func execute(client *controlplane.Client, dockerClient *docker.Client, volumes *storage.Manager, operation *controlplane.Operation, caps systeminfo.Capabilities) {
 	logJSON("info", "executing operation", map[string]any{"operationId": operation.ID, "type": operation.Type})
 	if operation.Type == "AGENT_PROBE" {
 		report(client, operation.ID, "SUCCEEDED", map[string]any{
@@ -307,6 +309,10 @@ func execute(client *controlplane.Client, dockerClient *docker.Client, operation
 	defer cancel()
 
 	switch operation.Type {
+	case "CREATE_VOLUME":
+		createVolume(ctx, client, volumes, operation)
+	case "DELETE_VOLUME":
+		deleteVolume(ctx, client, volumes, operation)
 	case "CREATE_SERVICE":
 		createOrApplyService(ctx, client, dockerClient, operation, false)
 	case "APPLY_CONFIG":
@@ -316,6 +322,37 @@ func execute(client *controlplane.Client, dockerClient *docker.Client, operation
 	default:
 		report(client, operation.ID, "FAILED", nil, "AGENT_UNSUPPORTED_OPERATION", "This agent version does not support the requested operation.")
 	}
+}
+
+func createVolume(ctx context.Context, client *controlplane.Client, volumes *storage.Manager, operation *controlplane.Operation) {
+	workspaceID := stringValue(operation.Payload, "workspaceId")
+	volumeID := stringValue(operation.Payload, "volumeId")
+	sizeMB := intValue(operation.Payload, "sizeMb")
+	if err := volumes.Create(ctx, workspaceID, volumeID, sizeMB); err != nil {
+		code := "VOLUME_CREATE_FAILED"
+		if errors.Is(err, storage.ErrUnsupported) {
+			code = "QUOTA_UNSUPPORTED"
+		}
+		report(client, operation.ID, "FAILED", nil, code, err.Error())
+		return
+	}
+	path, _ := volumes.MountPath(workspaceID, volumeID)
+	report(client, operation.ID, "SUCCEEDED", map[string]any{
+		"volumeId":     volumeID,
+		"mountPath":    path,
+		"sizeMb":       sizeMB,
+		"quotaBackend": volumes.Backend(),
+	}, "", "")
+}
+
+func deleteVolume(ctx context.Context, client *controlplane.Client, volumes *storage.Manager, operation *controlplane.Operation) {
+	workspaceID := stringValue(operation.Payload, "workspaceId")
+	volumeID := stringValue(operation.Payload, "volumeId")
+	if err := volumes.Remove(ctx, workspaceID, volumeID); err != nil {
+		report(client, operation.ID, "FAILED", nil, "VOLUME_DELETE_FAILED", err.Error())
+		return
+	}
+	report(client, operation.ID, "SUCCEEDED", map[string]any{"volumeId": volumeID, "removed": true}, "", "")
 }
 
 func createOrApplyService(ctx context.Context, client *controlplane.Client, dockerClient *docker.Client, operation *controlplane.Operation, recreate bool) {

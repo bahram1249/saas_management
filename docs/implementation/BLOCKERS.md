@@ -13,7 +13,7 @@ Status updated 2026-12-12. A blocker is not a reason to mark work complete.
 | BLK-007 | Object storage (S3) not configured locally | Artifacts/backups cannot be stored yet | OPEN | Provide MinIO/S3 config in Phase 09/11; compose extension or external endpoint. |
 | BLK-008 | Shared SQL Server licensing decision | Cannot publish SQL Server template/allocation legally without choice | OPEN | Business must select edition/licensing (Developer only for dev). Documented in Phase 06/12; no production claim until resolved. |
 | BLK-009 | PowerDNS deployment | Managed DNS/wildcard certs unavailable | PLANNED | Phase 16; not required for initial custom-domain HTTP-01 flow. |
-| BLK-011 | No Linux filesystem with verifiable storage quotas | Volume quota/protected-path acceptance cannot be verified locally (Docker Desktop APFS) | OPEN | Provide a Linux host with XFS project quotas or approved loopback ext4; verify storage limits then continue Phase 07 volume tasks. |
+| BLK-011 | Linux host end-to-end volume mount verification | Quota backend verified in a privileged Linux container, but macOS Docker Desktop cannot run the host agent loop-mount flow end to end | PARTIAL | Loopback-ext4 backend implemented/verified; run a full volume+container mount test on a Linux host during Phase 17. |
 | BLK-010 | Real Linux server host for agent integration | Enrollment/heartbeat/probe verified with a local darwin Go agent, not a production Linux host | OPEN | Provision a disposable Linux VM in Phase 17 (or before container work) to verify systemd, firewall, clock sync and Docker host setup. Never run destructive tests on production. |
 
 ## Deferred (tracked, not blockers)

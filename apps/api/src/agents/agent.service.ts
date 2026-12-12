@@ -327,8 +327,45 @@ export class AgentService {
     });
     if (updated.count === 1) {
       await this.applyServiceResult(operation.type, operation.targetType, operation.targetId, dto);
+      await this.applyVolumeResult(operation.type, operation.targetType, operation.targetId, dto);
     }
     return this.operationView(operation.id);
+  }
+
+  private async applyVolumeResult(
+    type: string,
+    targetType: string,
+    volumeId: string | null,
+    dto: OperationResultDto,
+  ): Promise<void> {
+    if (targetType !== 'volume' || !volumeId) return;
+    const volume = await this.prisma.volume.findUnique({
+      where: { id: volumeId },
+      select: { id: true, serverId: true, sizeMb: true, status: true },
+    });
+    if (!volume) return;
+    if (type === 'CREATE_VOLUME') {
+      await this.prisma.volume.update({
+        where: { id: volume.id },
+        data: { status: dto.status === 'SUCCEEDED' ? 'READY' : 'FAILED' },
+      });
+      return;
+    }
+    if (type === 'DELETE_VOLUME') {
+      if (dto.status !== 'SUCCEEDED') {
+        await this.prisma.volume.update({ where: { id: volume.id }, data: { status: 'FAILED' } });
+        return;
+      }
+      await this.prisma.volume.delete({ where: { id: volume.id } }).catch(() => undefined);
+      if (volume.serverId) {
+        await this.prisma.infrastructureServer
+          .update({
+            where: { id: volume.serverId },
+            data: { reservedDiskMb: { decrement: volume.sizeMb } },
+          })
+          .catch(() => undefined);
+      }
+    }
   }
 
   private async applyServiceResult(

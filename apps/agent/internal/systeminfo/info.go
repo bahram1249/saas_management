@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"runtime"
 	"syscall"
+
+	"github.com/abarhost/abarhost/apps/agent/internal/storage"
 )
 
 type Capabilities struct {
@@ -28,25 +30,8 @@ func Detect(agentVersion, dataDir string) Capabilities {
 		Arch:         arch,
 		OS:           fmt.Sprintf("%s/%s", runtime.GOOS, runtime.GOARCH),
 		AgentVersion: agentVersion,
-		QuotaBackend: detectQuotaBackend(dataDir),
+		QuotaBackend: storage.New("").Backend(),
 	}
-}
-
-// detectQuotaBackend reports the filesystem quota capability. The agent only
-// permits volume provisioning when a real quota mechanism is available.
-func detectQuotaBackend(dir string) string {
-	var stat syscall.Statfs_t
-	if err := syscall.Statfs(dir, &stat); err != nil {
-		if err := syscall.Statfs("/", &stat); err != nil {
-			return "unsupported"
-		}
-	}
-	// Linux XFS magic (0x58465342). Project quotas must also be enabled at
-	// mount time; provisioning verifies that separately.
-	if uint32(stat.Type) == 0x58465342 {
-		return "xfs-project"
-	}
-	return "unsupported"
 }
 
 func detectDiskMB(dir string) int {

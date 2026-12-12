@@ -14,7 +14,7 @@ Counts are derived from task checklists in `docs/implementation/phases/`. Do not
 | 04 Infrastructure | COMPLETED | 12 | 12 | Real Go agent enrollment/heartbeat/probe/revoke; admin UI |
 | 05 Containers | COMPLETED | 9 | 10 | Real Docker lifecycle + limits + digest + failure/reconcile + UI; registry-credential scope deferred to 07 |
 | 06 Marketplace | NOT_STARTED | 0 | 10 | Depends on 07 for stateful templates |
-| 07 Storage/Config | IN_PROGRESS | 4 | 11 | Env encryption/apply verified; volumes/quota blocked on Linux host |
+| 07 Storage/Config | IN_PROGRESS | 6 | 11 | Env + loopback quota + volume API/UI verified; protected paths/file browser deferred |
 | 08 Networking/SSL | NOT_STARTED | 0 | 10 | — |
 | 09 Deployment/CLI | NOT_STARTED | 0 | 10 | — |
 | 10 Observability | NOT_STARTED | 0 | 10 | — |
@@ -27,13 +27,13 @@ Counts are derived from task checklists in `docs/implementation/phases/`. Do not
 | 17 Production Readiness | NOT_STARTED | 0 | 9 | — |
 | 18 Final Audit | NOT_STARTED | 0 | 7 | — |
 
-Overall: **69 / 194 tasks accepted** (35.6%). Percentages are task-count only.
+Overall: **71 / 194 tasks accepted** (36.6%). Percentages are task-count only.
 
 ## Verified in this session
 
 - Docs: Phases 00–05 tracked; 32 browser checks, 23 API tests, Go tests, worker test.
 - Phase 04: real Go agent enrolled against the API with a one-time token, heartbeat/capabilities, nonce replay rejection, admin probe operation executed by the agent and stored idempotently, revocation, timeout retry/failure, placement eligibility, admin servers UI.
-- API: 25 integration tests pass on `abarhost_test`.
+- API: 27 integration tests pass on `abarhost_test`.
 - Worker: cleanup/timeout job runtime verified against Redis.
 - Go: agent state/policy tests + CLI config/client tests; binaries build.
 - Builds: API, worker, customer, admin.
