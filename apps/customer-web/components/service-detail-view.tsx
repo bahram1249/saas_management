@@ -6,6 +6,7 @@ import {
   KeyRound,
   Layers,
   Maximize2,
+  Globe2,
   Play,
   Plus,
   RefreshCw,
@@ -18,6 +19,21 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { ServiceSummary } from '@abarhost/contracts';
+
+type Domain = {
+  id: string;
+  fqdn: string;
+  status: 'PENDING_VERIFICATION' | 'VERIFIED' | 'ACTIVE' | 'FAILED';
+  serviceId: string | null;
+  verifiedAt: string | null;
+  verification: { type: 'TXT'; name: string; value: string };
+  certificate: {
+    status: string;
+    issuer: string | null;
+    expiresAt: string | null;
+    lastError: string | null;
+  } | null;
+};
 
 type Volume = {
   id: string;
@@ -83,6 +99,7 @@ export function ServiceDetailView({
   const router = useRouter();
   const dict = dictionary as unknown as Record<string, string>;
   const canManage = role !== 'VIEWER';
+  const canAdminister = role === 'OWNER' || role === 'ADMIN';
 
   const [scope, setScope] = useState<VariableScope>('SERVICE');
   const [variables, setVariables] = useState<Variable[]>([]);
@@ -107,6 +124,13 @@ export function ServiceDetailView({
   const [savingVolume, setSavingVolume] = useState(false);
   const [volumeActionId, setVolumeActionId] = useState<string | null>(null);
   const [deleteVolumeTarget, setDeleteVolumeTarget] = useState<Volume | null>(null);
+  const [domains, setDomains] = useState<Domain[]>([]);
+  const [domainError, setDomainError] = useState<string | null>(null);
+  const [domainOpen, setDomainOpen] = useState(false);
+  const [domainName, setDomainName] = useState('');
+  const [savingDomain, setSavingDomain] = useState(false);
+  const [domainActionId, setDomainActionId] = useState<string | null>(null);
+  const [deleteDomainTarget, setDeleteDomainTarget] = useState<Domain | null>(null);
   const [resizeVolumeTarget, setResizeVolumeTarget] = useState<Volume | null>(null);
   const [resizeSize, setResizeSize] = useState('');
   const [resizing, setResizing] = useState(false);
@@ -143,10 +167,22 @@ export function ServiceDetailView({
     }
   }
 
+  async function loadDomains() {
+    try {
+      const response = await browserApi.get<{ items: Domain[] }>(
+        `/workspaces/${workspaceId}/domains`,
+      );
+      setDomains(response.items.filter((domain) => domain.serviceId === service.id));
+    } catch (error) {
+      setDomainError(errorText(locale, error));
+    }
+  }
+
   useEffect(() => {
     void loadVariables();
+    void loadDomains();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scope, scopeId]);
+  }, [scope, scopeId, service.id]);
 
   useEffect(() => {
     void loadVolumes();
@@ -250,6 +286,59 @@ export function ServiceDetailView({
       setVolumeError(errorText(locale, error));
     } finally {
       setVolumeActionId(null);
+    }
+  }
+
+  async function createDomain(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSavingDomain(true);
+    setDomainError(null);
+    try {
+      await browserApi.post(`/workspaces/${workspaceId}/domains`, {
+        fqdn: domainName.trim().toLowerCase(),
+        serviceId: service.id,
+      });
+      toast.success(t('serviceDetail.domainCreated'));
+      setDomainOpen(false);
+      setDomainName('');
+      await loadDomains();
+      router.refresh();
+    } catch (error) {
+      setDomainError(errorText(locale, error));
+    } finally {
+      setSavingDomain(false);
+    }
+  }
+
+  async function verifyDomain(domain: Domain) {
+    setDomainActionId(domain.id);
+    setDomainError(null);
+    try {
+      await browserApi.post(`/workspaces/${workspaceId}/domains/${domain.id}/verify`, {});
+      toast.success(t('serviceDetail.domainVerified'));
+      await loadDomains();
+      router.refresh();
+    } catch (error) {
+      setDomainError(errorText(locale, error));
+    } finally {
+      setDomainActionId(null);
+    }
+  }
+
+  async function deleteDomain() {
+    if (!deleteDomainTarget) return;
+    setDomainActionId(deleteDomainTarget.id);
+    setDomainError(null);
+    try {
+      await browserApi.delete(`/workspaces/${workspaceId}/domains/${deleteDomainTarget.id}`);
+      toast.success(t('serviceDetail.domainDeleted'));
+      setDeleteDomainTarget(null);
+      await loadDomains();
+      router.refresh();
+    } catch (error) {
+      setDomainError(errorText(locale, error));
+    } finally {
+      setDomainActionId(null);
     }
   }
 
@@ -633,6 +722,111 @@ export function ServiceDetailView({
         </CardContent>
       </Card>
 
+      <Card>
+        <CardHeader className="flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle>{t('serviceDetail.domains')}</CardTitle>
+            <p className="mt-1 text-xs text-ink-muted">{t('serviceDetail.domainsDesc')}</p>
+          </div>
+          {canManage ? (
+            <Button size="sm" variant="secondary" onClick={() => setDomainOpen(true)}>
+              <Plus />
+              {t('serviceDetail.addDomain')}
+            </Button>
+          ) : null}
+        </CardHeader>
+        <CardContent className="space-y-3 pt-4">
+          {domainError ? <Alert variant="danger">{domainError}</Alert> : null}
+          {domains.length === 0 ? (
+            <EmptyState
+              icon={Globe2}
+              title={t('serviceDetail.noDomains')}
+              description={t('serviceDetail.domainsDesc')}
+              className="border-0 bg-transparent px-0 py-4"
+            />
+          ) : (
+            <div className="divide-y divide-line">
+              {domains.map((domain) => (
+                <div key={domain.id} className="space-y-2 py-3 first:pt-0 last:pb-0">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <div className="min-w-0 flex-1">
+                      <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-ink">
+                        <bdi dir="ltr" className="font-mono">
+                          {domain.fqdn}
+                        </bdi>
+                        <StatusPill
+                          status={domain.status}
+                          label={
+                            dict[`serviceDetail.domainStatus.${domain.status}`] ?? domain.status
+                          }
+                        />
+                      </p>
+                      <p className="mt-1 flex flex-wrap gap-2 text-[11px] text-ink-muted">
+                        <span>{t(`serviceDetail.domainStatus.${domain.status}`)}</span>
+                        {domain.verifiedAt ? (
+                          <span>
+                            {t('serviceDetail.verifiedAt', {
+                              date: formatRelativeTime(domain.verifiedAt, locale),
+                            })}
+                          </span>
+                        ) : null}
+                        {domain.certificate ? (
+                          <span dir="ltr" className="font-mono">
+                            TLS: {domain.certificate.status}
+                          </span>
+                        ) : null}
+                      </p>
+                    </div>
+                    {canManage || canAdminister ? (
+                      <div className="flex flex-wrap gap-1">
+                        {canManage && domain.status === 'PENDING_VERIFICATION' ? (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            loading={domainActionId === domain.id}
+                            onClick={() => void verifyDomain(domain)}
+                          >
+                            {t('serviceDetail.verifyDomain')}
+                          </Button>
+                        ) : null}
+                        {canAdminister ? (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="text-danger hover:bg-danger-soft"
+                            disabled={domainActionId === domain.id}
+                            onClick={() => setDeleteDomainTarget(domain)}
+                          >
+                            <Trash2 />
+                            {t('common.delete')}
+                          </Button>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </div>
+                  {domain.status === 'PENDING_VERIFICATION' ? (
+                    <div className="space-y-2 rounded-lg border border-line bg-surface-muted p-3">
+                      <p className="text-[11px] leading-6 text-ink-muted">
+                        {t('serviceDetail.domainDnsHint')}
+                      </p>
+                      <CodeValue
+                        label={t('serviceDetail.domainRecordName')}
+                        value={domain.verification.name}
+                      />
+                      <CodeValue
+                        label={t('serviceDetail.domainRecordValue')}
+                        value={domain.verification.value}
+                      />
+                    </div>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          )}
+          <p className="text-[11px] text-ink-muted">{t('serviceDetail.domainRoutingPending')}</p>
+        </CardContent>
+      </Card>
+
       <Dialog
         open={createOpen}
         onClose={() => setCreateOpen(false)}
@@ -834,6 +1028,70 @@ export function ServiceDetailView({
             />
           </FormField>
         </form>
+      </Dialog>
+
+      <Dialog
+        open={domainOpen}
+        onClose={() => setDomainOpen(false)}
+        title={t('serviceDetail.addDomain')}
+        description={t('serviceDetail.domainsDesc')}
+        closeLabel={t('common.close')}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setDomainOpen(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button type="submit" form="create-domain-form" loading={savingDomain}>
+              {t('common.create')}
+            </Button>
+          </>
+        }
+      >
+        <form id="create-domain-form" onSubmit={createDomain} className="space-y-4">
+          {domainError ? <Alert variant="danger">{domainError}</Alert> : null}
+          <FormField label={t('serviceDetail.domainName')} htmlFor="domain-fqdn" required>
+            <Input
+              id="domain-fqdn"
+              value={domainName}
+              onChange={(event) => setDomainName(event.target.value.toLowerCase())}
+              placeholder="app.example.com"
+              dir="ltr"
+              className="font-mono text-xs"
+              required
+            />
+          </FormField>
+          <p className="text-[11px] leading-6 text-ink-muted">
+            {t('serviceDetail.domainRoutingPending')}
+          </p>
+        </form>
+      </Dialog>
+
+      <Dialog
+        open={deleteDomainTarget !== null}
+        onClose={() => setDeleteDomainTarget(null)}
+        title={t('serviceDetail.deleteDomain')}
+        description={
+          deleteDomainTarget
+            ? t('serviceDetail.deleteDomainConfirm', { name: deleteDomainTarget.fqdn })
+            : undefined
+        }
+        closeLabel={t('common.close')}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setDeleteDomainTarget(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              variant="danger"
+              loading={domainActionId === deleteDomainTarget?.id}
+              onClick={() => void deleteDomain()}
+            >
+              {t('common.delete')}
+            </Button>
+          </>
+        }
+      >
+        {domainError ? <Alert variant="danger">{domainError}</Alert> : null}
       </Dialog>
 
       <Dialog

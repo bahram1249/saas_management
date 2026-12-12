@@ -32,6 +32,9 @@ const EnvSchema = z.object({
   SMTP_SECURE: booleanFromEnv,
   MAIL_FROM: z.string().default('AbarHost <no-reply@abarhost.local>'),
   EMAIL_VERIFICATION_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
+  DNS_RESOLVER: z.string().optional(),
+  DOMAIN_VERIFICATION_PREFIX: z.string().default('_abarhost'),
+  DOMAIN_VERIFICATION_TIMEOUT_MS: z.coerce.number().int().min(500).max(30_000).default(5000),
   DEV_EXPOSE_VERIFICATION_TOKEN: booleanFromEnv,
 });
 

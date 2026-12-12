@@ -1,0 +1,5 @@
+$ORIGIN abarhost.test.
+$TTL 60
+@   IN SOA ns.abarhost.test. hostmaster.abarhost.test. (2026121307 60 60 60 60)
+@   IN NS  ns.abarhost.test.
+ns  IN A   127.0.0.1

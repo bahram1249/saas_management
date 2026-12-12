@@ -1,0 +1,8 @@
+.:1053 {
+    errors
+    log
+    file /etc/coredns/zones/db.abarhost.test abarhost.test {
+        reload 1s
+    }
+    whoami
+}

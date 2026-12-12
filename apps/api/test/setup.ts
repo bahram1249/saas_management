@@ -13,3 +13,5 @@ process.env.DEV_EXPOSE_VERIFICATION_TOKEN = 'true';
 process.env.ENABLE_API_DOCS = 'false';
 process.env.PLATFORM_ALLOW_UNTRUSTED_WORKLOADS = 'false';
 process.env.MAIL_TRANSPORT = 'log';
+process.env.DNS_RESOLVER = '127.0.0.1:9';
+process.env.DOMAIN_VERIFICATION_TIMEOUT_MS = '1500';

@@ -31,6 +31,8 @@ Status taxonomy (never collapse into a single "done"):
 | OFFLINE-02 | APT offline install | `ABARHOST_OFFLINE=1 pnpm infra:setup` | Lima VM | LOCAL_E2E_PASSED | 70 cached `.deb` / 176 MB; Docker 29.1.3 + xfsprogs installed with `--no-download --no-upgrade` |
 | OFFLINE-03 | ARM64 image cache | `pnpm infra:cache:prefetch images core` + sync | macOS Docker + Lima | LOCAL_E2E_PASSED | redis/nginx/postgres/minio tarballs loaded; Redis ran with `--network none` |
 | OFFLINE-04 | Builder VM + BuildKit | `ABARHOST_OFFLINE=1 pnpm infra:builder:setup` | hosting-builder Lima VM | LOCAL_E2E_PASSED | buildx 0.30.1; offline `FROM scratch` `docker build` passed |
+| NET-02 | Domain ownership TXT verification | `pnpm test:e2e:domains` | macOS + CoreDNS container + real DNS resolver | LOCAL_E2E_PASSED | API claim → CoreDNS TXT → VERIFIED → idempotent re-verify → delete |
+| UI-06 | Guided domain UI | `pnpm test:e2e:domains:ui` | Chrome + CoreDNS + API | LOCAL_E2E_PASSED | create claim, copy TXT, verify, status update; screenshot `28-domain-verified.png` |
 | MAIL-01 | Mailpit delivery + Persian templates | `pnpm test:e2e:notifications` | macOS + Mailpit container | LOCAL_E2E_PASSED | password-reset email delivered; RTL HTML + LTR link asserted |
 | MAIL-02 | Invitation email | local Mailpit | production provider pending | IMPLEMENTED | invitation mail code wired; UI admin receives invite link as fallback |
 | MAIL-03 | Email verification | `pnpm test:e2e:email-verification` + `pnpm test:e2e:email-verification:ui` | macOS + Mailpit + Chrome | LOCAL_E2E_PASSED | RTL email, hashed single-use token, reused token 400, dashboard banner, resend and verified page; screenshots `/tmp/abarhost-verify/26-*`, `27-*` |
@@ -46,7 +48,6 @@ Status taxonomy (never collapse into a single "done"):
 | --- | --- | --- | --- |
 | STO-06 | volume orphan cleanup/reconciliation | Lima XFS | — |
 | NET-01 | CoreDNS `.test` resolution | CoreDNS | — |
-| NET-02 | domain ownership verification | local API + CoreDNS | — |
 | NET-03 | ACME HTTP-01/DNS-01 issuance | Pebble + Traefik | — |
 | NET-04 | certificate renewal/replacement/failure | Pebble | public CA pending |
 | BUILD-01 | Dockerfile/Nest/Next builds, registry, rollback | hosting-builder | AMD64 native build separate |

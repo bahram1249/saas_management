@@ -55,6 +55,10 @@ pnpm infra:cache:prefetch apt
 pnpm infra:cache:prefetch images core
 pnpm infra:cache:verify
 
+pnpm infra:dns              # CoreDNS on 127.0.0.1:1053
+pnpm test:e2e:domains
+pnpm test:e2e:domains:ui
+
 pnpm infra:builder:setup    # optional, one heavyweight VM at a time
 pnpm infra:builder:start
 pnpm infra:builder:stop
@@ -95,6 +99,8 @@ The runtime VM is disposable. Never treat its data as production data. The XFS i
   must not run alongside the runtime VM on the 8 GB host.
 - APT, xfsprogs, Docker, buildx and core ARM64 images are cached under
   `.local/artifacts`; `ABARHOST_OFFLINE=1 pnpm infra:setup` passed.
+- Domain ownership verification uses local CoreDNS + a configurable DNS resolver;
+  API and guided-UI E2E pass. Traefik routing and ACME/TLS are not implemented.
 - Mailpit email transport is implemented and verified locally.
 - Docker Desktop's kernel cannot mount XFS; the VM remains required for XFS.
 - VM disks live under an external `LIMA_HOME` to avoid exhausting the macOS

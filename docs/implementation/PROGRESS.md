@@ -15,7 +15,7 @@ Counts are derived from task checklists in `docs/implementation/phases/`. Do not
 | 05 Containers | COMPLETED | 9 | 10 | Real Docker lifecycle + limits + digest + failure/reconcile + UI; registry-credential scope deferred to 07 |
 | 06 Marketplace | IN_PROGRESS | 8 | 10 | Stateless templates + marketplace UI verified; DB/app templates deferred |
 | 07 Storage/Config | IN_PROGRESS | 7 | 11 | Env + XFS/loopback quota + volume API/UI/resize + Docker/VM persistence verified; protected paths/file browser/orphan cleanup deferred |
-| 08 Networking/SSL | NOT_STARTED | 0 | 10 | — |
+| 08 Networking/SSL | IN_PROGRESS | 1 | 10 | DNS TXT domain ownership + CoreDNS E2E verified; Traefik/ACME/UI pending |
 | 09 Deployment/CLI | NOT_STARTED | 0 | 10 | — |
 | 10 Observability | NOT_STARTED | 0 | 10 | — |
 | 11 Backups | NOT_STARTED | 0 | 9 | — |
@@ -27,7 +27,7 @@ Counts are derived from task checklists in `docs/implementation/phases/`. Do not
 | 17 Production Readiness | NOT_STARTED | 0 | 9 | — |
 | 18 Final Audit | NOT_STARTED | 0 | 7 | — |
 
-Overall: **80 / 194 tasks accepted** (41.2%). Percentages are task-count only.
+Overall: **81 / 194 tasks accepted** (41.8%). Percentages are task-count only.
 
 ## Verified in this session
 
@@ -46,11 +46,12 @@ Overall: **80 / 194 tasks accepted** (41.2%). Percentages are task-count only.
 - Builder controls: `infra:builder:start/stop/status/logs` added.
 - Health: `/api/health` ok/db up; OpenAPI served.
 - Email verification browser E2E: unverified banner → resend → Mailpit RTL email → verify page → banner removed; no console errors (`/tmp/abarhost-verify/26-*`, `27-*`).
+- Domain ownership E2E: real `_abarhost.<fqdn>` TXT lookup through local CoreDNS; API marked the claim VERIFIED, re-verified idempotently and deleted it (`pnpm test:e2e:domains`). Guided UI create → TXT → verify passed with no console errors (`28-domain-verified.png`).
 - Local storage persistence: XFS agent marker + container marker survived a real Lima VM reboot; quota enforcement remained active.
 
 ## Not yet implemented (do not claim)
 
-Domains/TLS, deployments/CLI build engine, logs/terminal/metrics, observability stack, backups, shared services, billing/payment simulator, full admin, advanced features, production hardening. Volume quota/resize/storage UI, encrypted env config, stateless templates, Linux VM storage E2E and local Mailpit delivery are implemented. Protected paths, file browser/upload, service references and orphan cleanup remain open. (Do not claim DNS/ACME or observability from cached images alone.)
+TLS/ACME routing, deployments/CLI build engine, logs/terminal/metrics, observability stack, backups, shared services, billing/payment simulator, full admin, advanced features, production hardening. Domain ownership verification/UI and email verification are implemented locally; verified domains are not routed and certificates are not issued yet. Volume quota/resize/storage UI, encrypted env config, stateless templates, Linux VM storage E2E and local Mailpit delivery are implemented. Protected paths, file browser/upload, service references and orphan cleanup remain open. (Do not claim DNS/ACME or observability from cached images alone.)
 
 ## Verification environment
 

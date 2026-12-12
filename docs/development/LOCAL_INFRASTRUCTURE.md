@@ -8,7 +8,7 @@ Local stack is split into independently runnable profiles so an 8 GB machine nev
 | --- | --- | --- |
 | `core` | macOS PostgreSQL/Redis, API, worker, web, admin, local agent (host Docker for basic container tests) | SaaS/API/UI development |
 | `storage` | Lima runtime VM, XFS project-quota dataset, Docker agent | Volume/quota E2E |
-| `dns` | CoreDNS, Traefik, Pebble ACME | Domain/TLS tests (planned) |
+| `dns` | CoreDNS (implemented), Traefik, Pebble ACME | Domain ownership verified via TXT; routing/TLS planned |
 | `build` | `hosting-builder` Lima VM, BuildKit, local registry | Deployment/build tests (planned) |
 | `observability` | Prometheus, Grafana, Loki, Alloy | Metrics/logs E2E (planned) |
 | `backup` | MinIO backup instance (separate volume/credentials) | Backup/restore E2E (planned) |
@@ -45,6 +45,7 @@ Production equivalent: a real XFS filesystem mounted with `prjquota`, or the app
 | API | 4000 |
 | dev Postgres | 55432 |
 | dev Redis | 56379 |
+| CoreDNS (profile dns) | 1053 |
 | Traefik (profile dns) | 80/443 |
 | Pebble ACME | 14000 |
 | Mailpit | 8025/1025 |
@@ -87,7 +88,7 @@ Production equivalent: a real XFS filesystem mounted with `prjquota`, or the app
 
 | Production dependency | Local substitute | Verified as |
 | --- | --- | --- |
-| Public DNS | CoreDNS `.test` zone | Not implemented (planned Phase 08) |
+| Public DNS | CoreDNS `.test` zone | Local integration verified for TXT ownership checks |
 | Let's Encrypt | Pebble | Not implemented (planned Phase 08) |
 | Object storage backups | MinIO with separate credentials/volume | Local integration (planned) |
 | Payment gateway | Local gateway simulator | Simulator E2E only |

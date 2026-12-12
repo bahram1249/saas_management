@@ -43,7 +43,10 @@
     "infra:builder:logs": "bash infrastructure/scripts/local/builder.sh logs",
     "infra:cache:fetch": "bash infrastructure/scripts/local/cache.sh fetch",
     "test:e2e:email-verification": "bash infrastructure/scripts/local/test-email-verification.sh",
-    "test:e2e:email-verification:ui": "node infrastructure/scripts/verify-email-ui.mjs"
+    "test:e2e:email-verification:ui": "node infrastructure/scripts/verify-email-ui.mjs",
+    "infra:dns": "docker compose -f infrastructure/docker/compose.dev.yml --profile dns up -d coredns",
+    "test:e2e:domains": "bash infrastructure/scripts/local/test-domains.sh",
+    "test:e2e:domains:ui": "node infrastructure/scripts/verify-domains-ui.mjs"
   },
   "devDependencies": {
     "concurrently": "9.2.1",

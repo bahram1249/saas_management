@@ -77,7 +77,7 @@ honours `ABARHOST_PROXY`/`HTTPS_PROXY`, and verifies the digest before use.
 | Docker Engine (`docker.io`) | agent workloads | APT cache | `cache:prefetch apt` | **Verified** Docker 29.1.3 inside VM |
 | BuildKit (`docker-buildx`) | builder VM | APT cache | `cache:prefetch apt` | **Verified** buildx 0.30.1, offline `FROM scratch` build |
 | Workload ARM64 images | runtime containers | `images/arm64/*.tar` | `cache:prefetch images core` | **Verified** redis/nginx/postgres/minio loaded and Redis ran with `--network none` |
-| DNS/ACME images | Traefik/ACME profile | `images/arm64` (`dns`) | `cache:prefetch images dns` | Cache wiring only; profile/issuance not implemented |
+| DNS/ACME images | Traefik/ACME profile | `images/arm64` (`dns`) | `cache:prefetch images dns` | CoreDNS TXT verification implemented; Traefik routing/ACME issuance not implemented |
 | Prometheus/Loki/Alloy/Grafana | observability profile | `images/arm64` (`observability`) | `cache:prefetch images observability` | Cache wiring only; compose profile not implemented |
 | MinIO + mc | backup object storage | `images/arm64` (`backup`) | `cache:prefetch images backup` | MinIO image cached; backup engine/restore not implemented |
 | Mailpit | email E2E | host Docker image + Mailpit API | `docker pull axllent/mailpit:latest` | **Verified** password-reset and email-verification SMTP/API E2E |

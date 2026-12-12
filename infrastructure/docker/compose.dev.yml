@@ -48,6 +48,18 @@ services:
     volumes:
       - abarhost_mailpit:/data
 
+  coredns:
+    image: coredns/coredns:1.12.0
+    container_name: abarhost-coredns
+    profiles: ["dns"]
+    restart: unless-stopped
+    command: ["-conf", "/etc/coredns/Corefile"]
+    ports:
+      - "1053:1053/udp"
+      - "1053:1053/tcp"
+    volumes:
+      - ./coredns:/etc/coredns:ro
+
 volumes:
   abarhost_pgdata:
   abarhost_redis:

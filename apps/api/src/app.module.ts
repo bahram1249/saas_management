@@ -16,6 +16,7 @@ import { AgentsModule } from './agents/agents.module';
 import { ServicesModule } from './services/services.module';
 import { VariablesModule } from './variables/variables.module';
 import { VolumesModule } from './volumes/volumes.module';
+import { DomainsModule } from './domains/domains.module';
 import { TemplatesModule } from './templates/templates.module';
 import { MailModule } from './mail/mail.module';
 import { SecurityModule } from './security/security.module';
@@ -46,6 +47,7 @@ import { CsrfGuard } from './common/csrf.guard';
     ServicesModule,
     VariablesModule,
     VolumesModule,
+    DomainsModule,
     TemplatesModule,
     HealthModule,
   ],
