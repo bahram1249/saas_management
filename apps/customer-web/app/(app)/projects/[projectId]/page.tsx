@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import { ApiError } from '@abarhost/api-client';
-import type { ProjectDetail, ServiceSummary } from '@abarhost/contracts';
+import type { ProjectDetail, ServiceSummary, ServiceTemplate } from '@abarhost/contracts';
 import { serverApi } from '@/lib/api';
 import { getWorkspaceContext } from '@/lib/session';
 import { ProjectView } from '@/components/project-view';
@@ -11,16 +11,18 @@ export default async function ProjectPage({ params }: { params: Promise<{ projec
   const api = await serverApi();
 
   try {
-    const [project, services] = await Promise.all([
+    const [project, services, templates] = await Promise.all([
       api.get<ProjectDetail>(`/workspaces/${workspace.id}/projects/${projectId}`),
       api.get<{ items: ServiceSummary[] }>(
         `/workspaces/${workspace.id}/projects/${projectId}/services`,
       ),
+      api.get<{ items: ServiceTemplate[] }>('/templates'),
     ]);
     return (
       <ProjectView
         project={project}
         services={services.items}
+        templates={templates.items}
         role={workspace.role}
         workspaceId={workspace.id}
       />

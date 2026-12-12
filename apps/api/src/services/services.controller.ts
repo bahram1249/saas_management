@@ -2,6 +2,7 @@ import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { ServicesService } from './services.service';
 import { CreateServiceDto } from './services.dto';
+import { CreateFromTemplateDto } from '../templates/templates.dto';
 import { WorkspaceAccessGuard } from '../common/workspace-access.guard';
 import { MinRole } from '../common/decorators/min-role.decorator';
 import { CurrentAuth, CurrentWorkspace } from '../common/decorators/current.decorators';
@@ -29,6 +30,23 @@ export class ServicesController {
     @Param('serviceId') serviceId: string,
   ) {
     return this.services.detail(workspace.id, projectId, serviceId);
+  }
+
+  @MinRole('DEVELOPER')
+  @Post('environments/:environmentId/services/from-template')
+  createFromTemplate(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentWorkspace() workspace: WorkspaceContext,
+    @Param('projectId') projectId: string,
+    @Param('environmentId') environmentId: string,
+    @Body() dto: CreateFromTemplateDto,
+  ) {
+    return this.services.createFromTemplate(
+      this.actor(auth, workspace),
+      projectId,
+      environmentId,
+      dto,
+    );
   }
 
   @MinRole('DEVELOPER')

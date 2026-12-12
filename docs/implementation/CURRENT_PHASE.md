@@ -1,20 +1,20 @@
 # Current Phase
 
 Status: IN_PROGRESS
-Phase: 07 — Persistent Storage, Files and Configuration
+Phase: 06 — Persistent Storage, Files and Configuration
 Activated: 2026-12-12
 
 ## Completed before this phase
 
-Phases 00–05 complete and verified (see PROGRESS.md): documentation, design system/portal, foundation, SaaS core, secure multi-server agent/operations, and real container lifecycle with enforced limits, reconciliation and custom-container UI.
+Phases 00–05 complete; Phase 07 environment/config, loopback quotas and volumes partially complete and verified where possible.
 
 ## Objective
 
-Make service data and protected configuration independent of container/deployment lifecycle: quota-enforced volumes, protected paths, scoped environment variables with secret encryption, and controlled apply/restart. Phase 06 (marketplace) depends on this phase for stateful templates.
+Let customers launch managed service templates without Docker knowledge: versioned definitions, marketplace selection, resources/version review and provisioning through the existing container engine.
 
 ## Active work
 
-Environment variables are complete and verified (encryption, scopes/precedence, import, apply/restart, UI). Remaining: volume model/provisioning, real quota enforcement, protected-path enforcement and storage UI. Blocked on a Linux host with a verifiable quota backend for final acceptance.
+Stateless template marketplace (Redis/Nginx/custom-backed catalog) is implemented and verified. Remaining: sequence volumes before container creation for PostgreSQL/MinIO; generated credentials; startup-command support (MinIO); Node/NestJS/Next.js build integration (Phase 09); admin template UI; final stepper polish. SQL Server stays disabled until licensing is resolved.
 
 ## Files of interest
 

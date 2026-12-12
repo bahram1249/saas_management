@@ -63,5 +63,7 @@ See `docs/api/ERROR_CODES.md` and the OpenAPI document. Verified modules:
 - admin overview/users, infrastructure servers, enrollment tokens, operation listing, placement eligibility
 - services: list/detail/create custom container/start/stop/restart/delete/apply-config (project-scoped; DEVELOPER+)
 - variables: workspace-scoped list/create/update/delete/import by `PROJECT|ENVIRONMENT|SERVICE` scope (secrets masked)
+- volumes: list/create/attach/detach/delete with quota gating
+- templates: public enabled catalog; admin create/update; service creation from template
 - agent container config endpoint supplies decrypted env/volume config to the owning agent (never stored in operation payloads)
 - agent protocol: `POST /api/agent/enroll`, `POST /api/agent/heartbeat`, `GET /api/agent/operations/next`, `POST /api/agent/operations/:id/result`. Agent endpoints use a bearer agent credential plus `x-agent-timestamp`/`x-agent-nonce`; browser auth is not accepted there.

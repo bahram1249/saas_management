@@ -7,6 +7,8 @@ import { randomToken } from '../common/security';
 import { randomSlug, slugify } from '../common/slug';
 import { PlacementService } from '../agents/placement.service';
 import type { CreateServiceDto } from './services.dto';
+import { TemplatesService } from '../templates/templates.service';
+import type { CreateFromTemplateDto } from '../templates/templates.dto';
 
 interface Actor {
   userId: string;
@@ -57,6 +59,7 @@ export class ServicesService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly placement: PlacementService,
+    private readonly templates: TemplatesService,
   ) {}
 
   async list(workspaceId: string, projectId: string) {
@@ -205,6 +208,35 @@ export class ServicesService {
       await this.releaseCapacity(reservedServerId, dto.cpuMillicores, dto.memoryMb);
       throw error;
     }
+  }
+
+  async createFromTemplate(
+    actor: Actor,
+    projectId: string,
+    environmentId: string,
+    dto: CreateFromTemplateDto,
+  ) {
+    const resolved = await this.templates.resolve(dto.templateKey, dto.version);
+    const image = resolved.version.image;
+    const cpuMillicores = dto.cpuMillicores ?? resolved.template.defaultCpuMillicores;
+    const memoryMb = dto.memoryMb ?? resolved.template.defaultMemoryMb;
+    const created = await this.create(actor, projectId, environmentId, {
+      name: dto.name,
+      kind: resolved.category,
+      image,
+      cpuMillicores,
+      memoryMb,
+      internalPort: resolved.version.port ?? resolved.template.defaultPort ?? undefined,
+    });
+    return {
+      ...created,
+      templateKey: resolved.template.key,
+      templateVersion: resolved.version.version,
+      licensing:
+        resolved.template.name === 'SQL Server'
+          ? 'SQL Server production licensing required'
+          : undefined,
+    };
   }
 
   async applyConfig(actor: Actor, projectId: string, serviceId: string) {

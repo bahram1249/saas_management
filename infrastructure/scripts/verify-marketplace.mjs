@@ -1,0 +1,17 @@
+import { chromium } from 'playwright';
+const W='http://localhost:3000';
+const b=await chromium.launch({channel:'chrome',headless:true}); const c=await b.newContext({viewport:{width:1440,height:1000},locale:'fa-IR'}); const p=await c.newPage();
+const errors=[]; p.on('console',m=>{if(m.type()==='error')errors.push(m.text())}); p.on('pageerror',e=>errors.push(e.message));
+await p.goto(`${W}/login`,{waitUntil:'networkidle'}); await p.locator('#email').fill('owner@abarhost.local'); await p.locator('#password').fill('AbarHost!2345'); await p.getByRole('button',{name:'ورود',exact:true}).click(); await p.waitForURL('**/dashboard');
+await p.goto(`${W}/projects`,{waitUntil:'networkidle'}); await p.getByRole('link',{name:/فروشگاه آنلاین/}).click(); await p.waitForURL('**/projects/**');
+await p.getByRole('button',{name:'بازارچه'}).click();
+await p.getByRole('button',{name:/Redis/}).first().click();
+await p.locator('#market-name').fill('Market Redis');
+await p.getByRole('button',{name:'ایجاد سرویس'}).click();
+await p.waitForSelector('text=Market Redis',{timeout:30000});
+console.log('PASS template service created');
+await p.waitForSelector('text=در حال اجرا',{timeout:150000});
+console.log('PASS template service running');
+await p.screenshot({path:'/tmp/abarhost-verify/26-marketplace-service.png',fullPage:true});
+console.log('errors',errors.length?errors:'none');
+await b.close(); if(errors.length) process.exit(1);

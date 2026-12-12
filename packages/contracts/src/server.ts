@@ -98,3 +98,29 @@ export interface ServiceSummary {
   operationId?: string;
   volumeCount?: number;
 }
+
+export interface ServiceTemplateVersion {
+  version: string;
+  image: string;
+  port?: number;
+  deprecated?: boolean;
+  license?: string;
+}
+
+export interface ServiceTemplate {
+  id: string;
+  key: string;
+  name: string;
+  category: string;
+  description: string;
+  parsedVersions: ServiceTemplateVersion[];
+  defaultPort: number | null;
+  defaultCpuMillicores: number;
+  defaultMemoryMb: number;
+  defaultStorageMb: number;
+  configSchema: {
+    requiresDeployment?: boolean;
+    volume?: { mountPath: string; sizeMb: number };
+  } & Record<string, unknown>;
+  enabled: boolean;
+}

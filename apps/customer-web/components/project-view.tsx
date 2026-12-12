@@ -18,6 +18,7 @@ import type {
   EnvironmentKind,
   ProjectDetail,
   ServiceSummary,
+  ServiceTemplate,
   WorkspaceRole,
 } from '@abarhost/contracts';
 import {
@@ -50,11 +51,13 @@ function kindLabel(dictionary: Record<string, string>, kind: string): string {
 export function ProjectView({
   project,
   services,
+  templates,
   role,
   workspaceId,
 }: {
   project: ProjectDetail;
   services: ServiceSummary[];
+  templates: ServiceTemplate[];
   role: WorkspaceRole;
   workspaceId: string;
 }) {
@@ -74,6 +77,14 @@ export function ProjectView({
   const [deleting, setDeleting] = useState(false);
 
   const [serviceOpen, setServiceOpen] = useState(false);
+  const [marketOpen, setMarketOpen] = useState(false);
+  const [selectedTemplate, setSelectedTemplate] = useState<ServiceTemplate | null>(null);
+  const [templateVersion, setTemplateVersion] = useState('');
+  const [marketName, setMarketName] = useState('');
+  const [marketCpu, setMarketCpu] = useState('250');
+  const [marketMemory, setMarketMemory] = useState('256');
+  const [marketError, setMarketError] = useState<string | null>(null);
+  const [creatingMarket, setCreatingMarket] = useState(false);
   const [serviceName, setServiceName] = useState('');
   const [serviceImage, setServiceImage] = useState('nginxinc/nginx-unprivileged:alpine');
   const [serviceCpu, setServiceCpu] = useState('250');
@@ -93,6 +104,42 @@ export function ProjectView({
     const timer = window.setInterval(() => router.refresh(), 4000);
     return () => window.clearInterval(timer);
   }, [services, router]);
+
+  function openTemplate(template: ServiceTemplate) {
+    setSelectedTemplate(template);
+    setTemplateVersion(template.parsedVersions[0]?.version ?? '');
+    setMarketName(template.name);
+    setMarketCpu(String(template.defaultCpuMillicores));
+    setMarketMemory(String(template.defaultMemoryMb));
+    setMarketError(null);
+  }
+
+  async function createFromTemplate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedTemplate) return;
+    setMarketError(null);
+    setCreatingMarket(true);
+    try {
+      await browserApi.post(
+        `/workspaces/${workspaceId}/projects/${project.id}/environments/${serviceEnv}/services/from-template`,
+        {
+          templateKey: selectedTemplate.key,
+          version: templateVersion,
+          name: marketName.trim(),
+          cpuMillicores: Number(marketCpu),
+          memoryMb: Number(marketMemory),
+        },
+      );
+      toast.success(t('market.created'));
+      setMarketOpen(false);
+      setSelectedTemplate(null);
+      router.refresh();
+    } catch (error) {
+      setMarketError(errorText(locale, error));
+    } finally {
+      setCreatingMarket(false);
+    }
+  }
 
   async function createService(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -312,10 +359,16 @@ export function ProjectView({
               <RefreshCw />
             </Button>
             {canManage ? (
-              <Button variant="secondary" size="sm" onClick={() => setServiceOpen(true)}>
-                <Plus />
-                {t('services.new')}
-              </Button>
+              <>
+                <Button variant="secondary" size="sm" onClick={() => setMarketOpen(true)}>
+                  <Layers />
+                  {t('market.open')}
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => setServiceOpen(true)}>
+                  <Plus />
+                  {t('services.new')}
+                </Button>
+              </>
             ) : null}
           </div>
         </div>
@@ -517,6 +570,136 @@ export function ProjectView({
         {deleteError ? <Alert variant="danger">{deleteError}</Alert> : null}
       </Dialog>
 
+      <Dialog
+        open={marketOpen}
+        onClose={() => setMarketOpen(false)}
+        title={t('market.title')}
+        description={t('market.desc')}
+        closeLabel={t('common.close')}
+        size="lg"
+        footer={
+          selectedTemplate ? (
+            <>
+              <Button variant="ghost" onClick={() => setSelectedTemplate(null)}>
+                {t('common.back')}
+              </Button>
+              <Button type="submit" form="market-form" loading={creatingMarket}>
+                {t('market.create')}
+              </Button>
+            </>
+          ) : (
+            <Button variant="ghost" onClick={() => setMarketOpen(false)}>
+              {t('common.close')}
+            </Button>
+          )
+        }
+      >
+        {selectedTemplate ? (
+          <form id="market-form" onSubmit={createFromTemplate} className="space-y-4">
+            {marketError ? <Alert variant="danger">{marketError}</Alert> : null}
+            <Alert variant="info">
+              {selectedTemplate.name} — {t('market.version')} {templateVersion}
+            </Alert>
+            <FormField label={t('market.version')} htmlFor="market-version" required>
+              <Select
+                id="market-version"
+                value={templateVersion}
+                onChange={(event) => setTemplateVersion(event.target.value)}
+              >
+                {selectedTemplate.parsedVersions.map((version) => (
+                  <option key={version.version} value={version.version}>
+                    {version.version}
+                  </option>
+                ))}
+              </Select>
+            </FormField>
+            <FormField label={t('services.name')} htmlFor="market-name" required>
+              <Input
+                id="market-name"
+                value={marketName}
+                onChange={(event) => setMarketName(event.target.value)}
+                required
+              />
+            </FormField>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <FormField label={t('services.environment')} htmlFor="market-env" required>
+                <Select
+                  id="market-env"
+                  value={serviceEnv}
+                  onChange={(event) => setServiceEnv(event.target.value)}
+                >
+                  {project.environments.map((environment) => (
+                    <option key={environment.id} value={environment.id}>
+                      {environment.name}
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
+              <FormField label={t('services.cpu')} htmlFor="market-cpu" required>
+                <Input
+                  id="market-cpu"
+                  type="number"
+                  min={100}
+                  value={marketCpu}
+                  onChange={(event) => setMarketCpu(event.target.value)}
+                  dir="ltr"
+                  required
+                />
+              </FormField>
+              <FormField label={t('services.memory')} htmlFor="market-memory" required>
+                <Input
+                  id="market-memory"
+                  type="number"
+                  min={64}
+                  value={marketMemory}
+                  onChange={(event) => setMarketMemory(event.target.value)}
+                  dir="ltr"
+                  required
+                />
+              </FormField>
+            </div>
+            <p className="text-[11px] text-ink-muted">{t('services.advancedNote')}</p>
+          </form>
+        ) : templates.length === 0 ? (
+          <p className="text-sm text-ink-muted">{t('market.empty')}</p>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {templates.map((template) => {
+              const unavailable =
+                template.configSchema.requiresDeployment === true ||
+                Boolean(template.configSchema.volume);
+              return (
+                <button
+                  key={template.id}
+                  type="button"
+                  disabled={unavailable}
+                  onClick={() => openTemplate(template)}
+                  className="flex flex-col rounded-xl border border-line p-4 text-start transition-colors hover:border-accent/40 hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-55"
+                >
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-medium text-ink">{template.name}</span>
+                    <Badge tone={unavailable ? 'warning' : 'success'}>
+                      {unavailable
+                        ? template.configSchema.requiresDeployment
+                          ? t('market.requiresDeployment')
+                          : t('market.requiresStorage')
+                        : template.category}
+                    </Badge>
+                  </span>
+                  <span className="mt-1 text-xs leading-6 text-ink-muted">
+                    {template.description}
+                  </span>
+                  {unavailable ? (
+                    <span className="mt-2 text-[11px] text-warning-ink">
+                      {t('market.unavailable')}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </Dialog>
       <Dialog
         open={serviceOpen}
         onClose={() => setServiceOpen(false)}

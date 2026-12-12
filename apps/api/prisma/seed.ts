@@ -77,6 +77,138 @@ async function main(): Promise<void> {
     await prisma.plan.upsert({ where: { key: plan.key }, update: plan, create: plan });
   }
 
+  const templates = [
+    {
+      key: 'redis',
+      name: 'Redis',
+      category: 'CACHE' as const,
+      description: 'کش درون‌حافظه‌ای پرسرعت برای session، صف و کش.',
+      versions: [
+        { version: '7.4', image: 'redis:7.4-alpine', port: 6379 },
+        { version: '7.2', image: 'redis:7.2-alpine', port: 6379 },
+      ],
+      defaultPort: 6379,
+      defaultCpuMillicores: 250,
+      defaultMemoryMb: 256,
+      defaultStorageMb: 0,
+      configSchema: {},
+      enabled: true,
+    },
+    {
+      key: 'nginx',
+      name: 'Nginx (unprivileged)',
+      category: 'WEB_SERVER' as const,
+      description: 'وب‌سرور سبک برای فایل‌های استاتیک و reverse proxy.',
+      versions: [{ version: 'alpine', image: 'nginxinc/nginx-unprivileged:alpine', port: 8080 }],
+      defaultPort: 8080,
+      defaultCpuMillicores: 250,
+      defaultMemoryMb: 128,
+      configSchema: {},
+      enabled: true,
+    },
+    {
+      key: 'postgresql',
+      name: 'PostgreSQL',
+      category: 'DATABASE' as const,
+      description: 'دیتابیس رابطه‌ای پایدار با والیوم و پشتیبان‌گیری.',
+      versions: [
+        { version: '16', image: 'postgres:16.6-alpine', port: 5432 },
+        { version: '15', image: 'postgres:15.10-alpine', port: 5432 },
+      ],
+      defaultPort: 5432,
+      defaultCpuMillicores: 500,
+      defaultMemoryMb: 512,
+      defaultStorageMb: 5120,
+      configSchema: {
+        volume: { mountPath: '/var/lib/postgresql/data', sizeMb: 5120, required: true },
+        secret: ['POSTGRES_PASSWORD'],
+      },
+      enabled: true,
+    },
+    {
+      key: 'minio',
+      name: 'MinIO',
+      category: 'STORAGE' as const,
+      description: 'ذخیره‌سازی سازگار با S3 برای فایل‌ها و بکاپ.',
+      versions: [{ version: 'latest', image: 'minio/minio:latest', port: 9000 }],
+      defaultPort: 9000,
+      defaultCpuMillicores: 250,
+      defaultMemoryMb: 512,
+      defaultStorageMb: 10240,
+      configSchema: {
+        requiresDeployment: true,
+        volume: { mountPath: '/data', sizeMb: 10240, required: true },
+      },
+      enabled: false,
+    },
+    {
+      key: 'sqlserver',
+      name: 'SQL Server',
+      category: 'DATABASE' as const,
+      description: 'Microsoft SQL Server؛ نیازمند لایسنس معتبر برای محیط تولید.',
+      versions: [
+        { version: '2022', image: 'mcr.microsoft.com/mssql/server:2022-latest', port: 1433 },
+      ],
+      defaultPort: 1433,
+      defaultCpuMillicores: 1000,
+      defaultMemoryMb: 2048,
+      defaultStorageMb: 10240,
+      configSchema: {
+        requiresDeployment: true,
+        volume: { mountPath: '/var/opt/mssql', sizeMb: 10240, required: true },
+        licensing: 'SQL Server production license required',
+      },
+      enabled: false,
+    },
+    {
+      key: 'nodejs',
+      name: 'Node.js',
+      category: 'APPLICATION' as const,
+      description: 'استقرار برنامه Node.js از طریق CLI یا Git (فاز استقرار).',
+      versions: [
+        { version: '22', image: 'node:22-alpine', port: 3000 },
+        { version: '20', image: 'node:20-alpine', port: 3000 },
+      ],
+      defaultPort: 3000,
+      defaultCpuMillicores: 500,
+      defaultMemoryMb: 512,
+      configSchema: { requiresDeployment: true },
+      enabled: true,
+    },
+    {
+      key: 'nestjs',
+      name: 'NestJS',
+      category: 'APPLICATION' as const,
+      description: 'بک‌اند NestJS با build و runtime جدا (فاز استقرار).',
+      versions: [{ version: '22', image: 'node:22-alpine', port: 3000 }],
+      defaultPort: 3000,
+      defaultCpuMillicores: 500,
+      defaultMemoryMb: 512,
+      configSchema: { requiresDeployment: true },
+      enabled: false,
+    },
+    {
+      key: 'nextjs',
+      name: 'Next.js',
+      category: 'APPLICATION' as const,
+      description: 'اپلیکیشن Next.js با پشتیبانی SSR و استاتیک (فاز استقرار).',
+      versions: [{ version: '22', image: 'node:22-alpine', port: 3000 }],
+      defaultPort: 3000,
+      defaultCpuMillicores: 1000,
+      defaultMemoryMb: 1024,
+      configSchema: { requiresDeployment: true },
+      enabled: false,
+    },
+  ];
+
+  for (const template of templates) {
+    await prisma.serviceTemplate.upsert({
+      where: { key: template.key },
+      update: {},
+      create: template,
+    });
+  }
+
   if (process.env.SEED_DEMO_DATA !== 'true') {
     console.log('Plans seeded. Demo data skipped (SEED_DEMO_DATA is not true).');
     return;

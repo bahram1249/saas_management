@@ -5,9 +5,10 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { AuthModule } from '../auth/auth.module';
 import { AuditModule } from '../audit/audit.module';
 import { AgentsModule } from '../agents/agents.module';
+import { TemplatesModule } from '../templates/templates.module';
 
 @Module({
-  imports: [PrismaModule, AuthModule, AuditModule, AgentsModule],
+  imports: [PrismaModule, AuthModule, AuditModule, AgentsModule, TemplatesModule],
   controllers: [ServicesController],
   providers: [ServicesService],
   exports: [ServicesService],
