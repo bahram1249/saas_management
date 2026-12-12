@@ -6,7 +6,7 @@ if ! vm_exists; then
   warn "VM ${VM_NAME} does not exist. Run pnpm infra:setup"
   exit 0
 fi
-limactl list --format '{{.Name}}\t{{.Status}}\t{{.Arch}}\t{{.CPUs}}\t{{.Memory}}\t{{.Disk}}' | grep "^${VM_NAME}" || true
+limactl list --format '{{.Name}} {{.Status}} {{.Arch}} {{.CPUs}} {{.Memory}} {{.Disk}}' | grep "^${VM_NAME}" || true
 if ! vm_running; then
   exit 0
 fi
