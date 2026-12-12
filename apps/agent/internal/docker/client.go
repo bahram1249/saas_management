@@ -1,0 +1,406 @@
+// Package docker is a minimal Docker Engine API client used by the agent.
+// It deliberately exposes only the operations the platform needs, and never
+// mounts the Docker socket into workloads.
+package docker
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const apiVersion = "v1.43"
+
+type Client struct {
+	http *http.Client
+	base string
+}
+
+type APIError struct {
+	Status  int
+	Message string
+}
+
+func (e *APIError) Error() string {
+	return fmt.Sprintf("docker API HTTP %d: %s", e.Status, e.Message)
+}
+
+func New(host string) (*Client, error) {
+	if host == "" {
+		host = os.Getenv("ABARHOST_DOCKER_HOST")
+	}
+	if host == "" {
+		host = "unix:///var/run/docker.sock"
+	}
+	transport := &http.Transport{}
+	switch {
+	case strings.HasPrefix(host, "unix://"):
+		socket := strings.TrimPrefix(host, "unix://")
+		transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "unix", socket)
+		}
+		return &Client{http: &http.Client{Transport: transport, Timeout: 10 * time.Minute}, base: "http://docker"}, nil
+	case strings.HasPrefix(host, "tcp://"):
+		return &Client{http: &http.Client{Timeout: 10 * time.Minute}, base: strings.Replace(host, "tcp://", "http://", 1)}, nil
+	case strings.HasPrefix(host, "http://") || strings.HasPrefix(host, "https://"):
+		return &Client{http: &http.Client{Timeout: 10 * time.Minute}, base: strings.TrimRight(host, "/")}, nil
+	default:
+		return nil, fmt.Errorf("unsupported docker host %q", host)
+	}
+}
+
+func (c *Client) Ping(ctx context.Context) error {
+	return c.do(ctx, http.MethodGet, "/_ping", nil, nil)
+}
+
+func (c *Client) PullImage(ctx context.Context, image string) error {
+	name, tag := splitImage(image)
+	query := url.Values{}
+	query.Set("fromImage", name)
+	if tag != "" {
+		query.Set("tag", tag)
+	}
+	request, err := c.request(ctx, http.MethodPost, "/images/create?"+query.Encode(), nil)
+	if err != nil {
+		return err
+	}
+	response, err := c.http.Do(request)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	if response.StatusCode >= 400 {
+		return apiError(response)
+	}
+	data, err := io.ReadAll(io.LimitReader(response.Body, 8<<20))
+	if err != nil {
+		return err
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		var event struct {
+			Error       string `json:"error"`
+			ErrorDetail struct {
+				Message string `json:"message"`
+			} `json:"errorDetail"`
+		}
+		if json.Unmarshal([]byte(line), &event) == nil {
+			message := event.Error
+			if message == "" {
+				message = event.ErrorDetail.Message
+			}
+			if message != "" {
+				return fmt.Errorf("image pull failed: %s", message)
+			}
+		}
+	}
+	return nil
+}
+
+func (c *Client) ImageDigest(ctx context.Context, image string) (string, error) {
+	var payload struct {
+		ID          string   `json:"Id"`
+		RepoDigests []string `json:"RepoDigests"`
+	}
+	if err := c.do(ctx, http.MethodGet, "/images/"+url.PathEscape(image)+"/json", nil, &payload); err != nil {
+		return "", err
+	}
+	if len(payload.RepoDigests) > 0 {
+		return payload.RepoDigests[0], nil
+	}
+	return payload.ID, nil
+}
+
+type ContainerSpec struct {
+	Name         string
+	Image        string
+	CPUMillis    int
+	MemoryMB     int
+	PidsLimit    int
+	InternalPort int
+	Labels       map[string]string
+}
+
+type ContainerState struct {
+	ID           string
+	Status       string
+	Running      bool
+	OOMKilled    bool
+	ExitCode     int
+	RestartCount int
+	Health       string
+}
+
+type ManagedContainer struct {
+	ID      string
+	Names   []string
+	Image   string
+	State   string
+	Status  string
+	Labels  map[string]string
+	Created int64
+}
+
+type createdContainer struct {
+	ID       string   `json:"Id"`
+	Warnings []string `json:"Warnings"`
+}
+
+func (c *Client) EnsureContainer(ctx context.Context, spec ContainerSpec) (string, error) {
+	if spec.Name == "" || !strings.HasPrefix(spec.Name, "abarhost-") {
+		return "", errors.New("container name must use the abarhost- prefix")
+	}
+	existing, found, err := c.inspectByName(ctx, spec.Name)
+	if err != nil {
+		return "", err
+	}
+	if found {
+		if existing.Labels["abarhost.managed"] != "true" ||
+			existing.Labels["abarhost.service_id"] != spec.Labels["abarhost.service_id"] {
+			return "", errors.New("existing container name belongs to a different workload")
+		}
+		return existing.ID, nil
+	}
+
+	exposed := map[string]struct{}{}
+	if spec.InternalPort > 0 {
+		exposed[fmt.Sprintf("%d/tcp", spec.InternalPort)] = struct{}{}
+	}
+	body := map[string]any{
+		"Image":        spec.Image,
+		"Labels":       spec.Labels,
+		"ExposedPorts": exposed,
+		"HostConfig": map[string]any{
+			"Memory":         int64(spec.MemoryMB) * 1024 * 1024,
+			"NanoCpus":       int64(spec.CPUMillis) * 1_000_000,
+			"PidsLimit":      int64(spec.PidsLimit),
+			"CapDrop":        []string{"ALL"},
+			"SecurityOpt":    []string{"no-new-privileges"},
+			"Privileged":     false,
+			"NetworkMode":    "bridge",
+			"RestartPolicy":  map[string]any{"Name": "unless-stopped"},
+			"ReadonlyRootfs": false,
+		},
+	}
+	var created createdContainer
+	path := "/containers/create?name=" + url.QueryEscape(spec.Name)
+	if err := c.do(ctx, http.MethodPost, path, body, &created); err != nil {
+		return "", err
+	}
+	if created.ID == "" {
+		return "", errors.New("docker did not return a container id")
+	}
+	return created.ID, nil
+}
+
+func (c *Client) Start(ctx context.Context, id string) error {
+	return ignoreStatus(c.do(ctx, http.MethodPost, "/containers/"+id+"/start", nil, nil), http.StatusNotModified)
+}
+
+func (c *Client) Stop(ctx context.Context, id string, timeoutSeconds int) error {
+	path := "/containers/" + id + "/stop?t=" + strconv.Itoa(timeoutSeconds)
+	return ignoreStatus(c.do(ctx, http.MethodPost, path, nil, nil), http.StatusNotModified)
+}
+
+func (c *Client) Restart(ctx context.Context, id string, timeoutSeconds int) error {
+	path := "/containers/" + id + "/restart?t=" + strconv.Itoa(timeoutSeconds)
+	return c.do(ctx, http.MethodPost, path, nil, nil)
+}
+
+func (c *Client) Remove(ctx context.Context, id string) error {
+	// Never remove volumes (v=0); data volumes have an independent lifecycle.
+	return ignoreStatus(c.do(ctx, http.MethodDelete, "/containers/"+id+"?force=1&v=0", nil, nil), http.StatusNotFound)
+}
+
+func (c *Client) Inspect(ctx context.Context, id string) (ContainerState, error) {
+	var payload struct {
+		ID    string `json:"Id"`
+		State struct {
+			Status       string `json:"Status"`
+			Running      bool   `json:"Running"`
+			OOMKilled    bool   `json:"OOMKilled"`
+			ExitCode     int    `json:"ExitCode"`
+			RestartCount int    `json:"RestartCount"`
+			Health       *struct {
+				Status string `json:"Status"`
+			} `json:"Health"`
+		} `json:"State"`
+	}
+	if err := c.do(ctx, http.MethodGet, "/containers/"+id+"/json", nil, &payload); err != nil {
+		return ContainerState{}, err
+	}
+	health := ""
+	if payload.State.Health != nil {
+		health = payload.State.Health.Status
+	}
+	return ContainerState{
+		ID:           payload.ID,
+		Status:       payload.State.Status,
+		Running:      payload.State.Running,
+		OOMKilled:    payload.State.OOMKilled,
+		ExitCode:     payload.State.ExitCode,
+		RestartCount: payload.State.RestartCount,
+		Health:       health,
+	}, nil
+}
+
+func (c *Client) InspectByName(ctx context.Context, name string) (ContainerState, bool, error) {
+	state, found, err := c.inspectByName(ctx, name)
+	if err != nil || !found {
+		return ContainerState{}, found, err
+	}
+	return state.State, true, nil
+}
+
+func (c *Client) ListManaged(ctx context.Context) ([]ManagedContainer, error) {
+	filters := url.QueryEscape(`{"label":["abarhost.managed=true"]}`)
+	var items []ManagedContainer
+	if err := c.do(ctx, http.MethodGet, "/containers/json?all=1&filters="+filters, nil, &items); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+func (c *Client) inspectByName(ctx context.Context, name string) (ContainerInspect, bool, error) {
+	request, err := c.request(ctx, http.MethodGet, "/containers/"+url.PathEscape(name)+"/json", nil)
+	if err != nil {
+		return ContainerInspect{}, false, err
+	}
+	response, err := c.http.Do(request)
+	if err != nil {
+		return ContainerInspect{}, false, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode == http.StatusNotFound {
+		return ContainerInspect{}, false, nil
+	}
+	if response.StatusCode >= 400 {
+		return ContainerInspect{}, false, apiError(response)
+	}
+	var payload struct {
+		ID     string `json:"Id"`
+		Config struct {
+			Labels map[string]string `json:"Labels"`
+		} `json:"Config"`
+		State struct {
+			Status       string `json:"Status"`
+			Running      bool   `json:"Running"`
+			OOMKilled    bool   `json:"OOMKilled"`
+			ExitCode     int    `json:"ExitCode"`
+			RestartCount int    `json:"RestartCount"`
+			Health       *struct {
+				Status string `json:"Status"`
+			} `json:"Health"`
+		} `json:"State"`
+	}
+	if err := json.NewDecoder(response.Body).Decode(&payload); err != nil {
+		return ContainerInspect{}, false, err
+	}
+	health := ""
+	if payload.State.Health != nil {
+		health = payload.State.Health.Status
+	}
+	return ContainerInspect{
+		ID:     payload.ID,
+		Labels: payload.Config.Labels,
+		State: ContainerState{
+			ID:           payload.ID,
+			Status:       payload.State.Status,
+			Running:      payload.State.Running,
+			OOMKilled:    payload.State.OOMKilled,
+			ExitCode:     payload.State.ExitCode,
+			RestartCount: payload.State.RestartCount,
+			Health:       health,
+		},
+	}, true, nil
+}
+
+type ContainerInspect struct {
+	ID     string
+	Labels map[string]string
+	State  ContainerState
+}
+
+func (c *Client) request(ctx context.Context, method, path string, body any) (*http.Request, error) {
+	var reader io.Reader
+	if body != nil {
+		data, err := json.Marshal(body)
+		if err != nil {
+			return nil, err
+		}
+		reader = bytes.NewReader(data)
+	}
+	request, err := http.NewRequestWithContext(ctx, method, c.base+"/"+apiVersion+path, reader)
+	if err != nil {
+		return nil, err
+	}
+	if body != nil {
+		request.Header.Set("Content-Type", "application/json")
+	}
+	return request, nil
+}
+
+func (c *Client) do(ctx context.Context, method, path string, body, out any) error {
+	request, err := c.request(ctx, method, path, body)
+	if err != nil {
+		return err
+	}
+	response, err := c.http.Do(request)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	if response.StatusCode >= 400 {
+		return apiError(response)
+	}
+	if out != nil {
+		return json.NewDecoder(io.LimitReader(response.Body, 4<<20)).Decode(out)
+	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 4<<20))
+	return nil
+}
+
+func apiError(response *http.Response) error {
+	data, _ := io.ReadAll(io.LimitReader(response.Body, 64<<10))
+	message := strings.TrimSpace(string(data))
+	var payload struct {
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(data, &payload) == nil && payload.Message != "" {
+		message = payload.Message
+	}
+	return &APIError{Status: response.StatusCode, Message: message}
+}
+
+func ignoreStatus(err error, status int) error {
+	var apiErr *APIError
+	if errors.As(err, &apiErr) && apiErr.Status == status {
+		return nil
+	}
+	return err
+}
+
+func splitImage(image string) (string, string) {
+	if strings.Contains(image, "@") {
+		return image, ""
+	}
+	lastSlash := strings.LastIndex(image, "/")
+	lastColon := strings.LastIndex(image, ":")
+	if lastColon > lastSlash {
+		return image[:lastColon], image[lastColon+1:]
+	}
+	return image, "latest"
+}

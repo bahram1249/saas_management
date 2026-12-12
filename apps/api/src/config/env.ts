@@ -1,0 +1,47 @@
+import { z } from 'zod';
+
+const booleanFromEnv = z
+  .enum(['true', 'false', '1', '0'])
+  .optional()
+  .transform((v) => v === 'true' || v === '1');
+
+const EnvSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  APP_NAME: z.string().default('AbarHost'),
+  APP_URL: z.string().url().default('http://localhost:3000'),
+  ADMIN_URL: z.string().url().default('http://localhost:3001'),
+  API_PORT: z.coerce.number().int().positive().default(4000),
+  DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
+  TEST_DATABASE_URL: z.string().optional(),
+  REDIS_URL: z.string().default('redis://localhost:6379'),
+  APP_ENCRYPTION_KEY: z.string().min(16, 'APP_ENCRYPTION_KEY is required'),
+  SESSION_COOKIE_NAME: z.string().default('abarhost_session'),
+  SESSION_TTL_DAYS: z.coerce.number().int().positive().default(30),
+  COOKIE_SECURE: booleanFromEnv,
+  CORS_ORIGINS: z.string().default('http://localhost:3000,http://localhost:3001'),
+  DEV_EXPOSE_RESET_TOKEN: booleanFromEnv,
+  SEED_DEMO_DATA: booleanFromEnv,
+  ENABLE_API_DOCS: booleanFromEnv,
+  PLATFORM_ALLOW_UNTRUSTED_WORKLOADS: booleanFromEnv,
+  PLATFORM_BASE_DOMAINS: z.string().default('apps.abarhost.local'),
+});
+
+export type Env = z.infer<typeof EnvSchema>;
+
+export function validateEnv(raw: Record<string, unknown>): Env {
+  const parsed = EnvSchema.safeParse(raw);
+  if (!parsed.success) {
+    const issues = parsed.error.issues
+      .map((issue) => `${issue.path.join('.') || '(root)'}: ${issue.message}`)
+      .join('\n');
+    throw new Error(`Invalid environment configuration:\n${issues}`);
+  }
+  return parsed.data;
+}
+
+export function parseOrigins(value: string): string[] {
+  return value
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+}

@@ -1,0 +1,41 @@
+# Dedicated compose project name — never share a project name with other stacks.
+name: abarhost
+
+services:
+  postgres:
+    image: postgres:16.6-alpine
+    container_name: abarhost-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: abarhost
+      POSTGRES_PASSWORD: abarhost_dev_password
+      POSTGRES_DB: abarhost
+    ports:
+      - "55432:5432"
+    volumes:
+      - abarhost_pgdata:/var/lib/postgresql/data
+      - ./init-test-db.sql:/docker-entrypoint-initdb.d/10-init-test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U abarhost -d abarhost"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7.4-alpine
+    container_name: abarhost-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "56379:6379"
+    volumes:
+      - abarhost_redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  abarhost_pgdata:
+  abarhost_redis:

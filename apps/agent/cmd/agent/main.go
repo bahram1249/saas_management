@@ -1,0 +1,533 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/abarhost/abarhost/apps/agent/internal/agentstate"
+	"github.com/abarhost/abarhost/apps/agent/internal/controlplane"
+	"github.com/abarhost/abarhost/apps/agent/internal/docker"
+	"github.com/abarhost/abarhost/apps/agent/internal/policy"
+	"github.com/abarhost/abarhost/apps/agent/internal/systeminfo"
+)
+
+var version = "0.1.0-dev"
+
+func main() {
+	if len(os.Args) < 2 {
+		usage()
+		os.Exit(2)
+	}
+	var err error
+	switch os.Args[1] {
+	case "version":
+		fmt.Printf("abarhost-agent %s\n", version)
+	case "capabilities":
+		fs := flag.NewFlagSet("capabilities", flag.ExitOnError)
+		asJSON := fs.Bool("json", false, "print JSON")
+		stateDir := fs.String("state-dir", agentstate.DefaultDir(), "state directory")
+		_ = fs.Parse(os.Args[2:])
+		caps := systeminfo.Detect(version, *stateDir)
+		if *asJSON {
+			_ = json.NewEncoder(os.Stdout).Encode(caps)
+			return
+		}
+		fmt.Printf("cpus=%d memoryMb=%d diskMb=%d arch=%s os=%s\n", caps.CPUCores, caps.MemoryMB, caps.DiskMB, caps.Arch, caps.OS)
+	case "enroll":
+		err = enroll(os.Args[2:])
+	case "run":
+		err = run(os.Args[2:])
+	default:
+		usage()
+		os.Exit(2)
+	}
+	if err != nil {
+		logJSON("error", err.Error(), nil)
+		os.Exit(1)
+	}
+}
+
+func enroll(args []string) error {
+	fs := flag.NewFlagSet("enroll", flag.ExitOnError)
+	controlPlane := fs.String("control-plane", os.Getenv("ABARHOST_CONTROL_PLANE"), "control plane base URL")
+	token := fs.String("token", os.Getenv("ABARHOST_ENROLLMENT_TOKEN"), "one-time enrollment token")
+	tokenFile := fs.String("token-file", "", "file containing the enrollment token")
+	stateDir := fs.String("state-dir", agentstate.DefaultDir(), "state directory")
+	hostname := fs.String("hostname", "", "reported hostname")
+	_ = fs.Parse(args)
+
+	rawToken, err := readToken(*token, *tokenFile)
+	if err != nil {
+		return err
+	}
+	if *controlPlane == "" {
+		return errors.New("--control-plane is required")
+	}
+	if err := validateControlPlane(*controlPlane); err != nil {
+		return err
+	}
+	if *hostname == "" {
+		*hostname, _ = os.Hostname()
+	}
+	client := controlplane.New(*controlPlane)
+	caps := systeminfo.Detect(version, *stateDir)
+	response, err := client.Enroll(rawToken, *hostname, caps)
+	if err != nil {
+		return fmt.Errorf("enrollment failed: %w", err)
+	}
+	state := agentstate.State{
+		ServerID:     response.ServerID,
+		AgentID:      response.AgentID,
+		Credential:   response.Credential,
+		ControlPlane: *controlPlane,
+	}
+	if err := agentstate.Save(*stateDir, state); err != nil {
+		return fmt.Errorf("saving agent state: %w", err)
+	}
+	logJSON("info", "agent enrolled", map[string]any{
+		"serverId": response.ServerID,
+		"agentId":  response.AgentID,
+		"arch":     caps.Arch,
+	})
+	return nil
+}
+
+func run(args []string) error {
+	fs := flag.NewFlagSet("run", flag.ExitOnError)
+	controlPlane := fs.String("control-plane", "", "control plane base URL (defaults to enrolled state)")
+	token := fs.String("token", os.Getenv("ABARHOST_ENROLLMENT_TOKEN"), "one-time enrollment token when not enrolled")
+	tokenFile := fs.String("token-file", "", "file containing the enrollment token")
+	stateDir := fs.String("state-dir", agentstate.DefaultDir(), "state directory")
+	hostname := fs.String("hostname", "", "reported hostname")
+	once := fs.Bool("once", false, "heartbeat, process available operations once, and exit")
+	_ = fs.Parse(args)
+
+	state, err := agentstate.Load(*stateDir)
+	if errors.Is(err, agentstate.ErrNoState) {
+		rawToken, tokenErr := readToken(*token, *tokenFile)
+		if tokenErr != nil {
+			return fmt.Errorf("agent is not enrolled and no enrollment token was provided: %w", tokenErr)
+		}
+		if *controlPlane == "" {
+			return errors.New("--control-plane is required for first enrollment")
+		}
+		if err := enroll([]string{
+			"--control-plane", *controlPlane,
+			"--token", rawToken,
+			"--state-dir", *stateDir,
+			"--hostname", *hostname,
+		}); err != nil {
+			return err
+		}
+		state, err = agentstate.Load(*stateDir)
+		if err != nil {
+			return err
+		}
+	} else if err != nil {
+		return err
+	}
+	if *controlPlane == "" {
+		*controlPlane = state.ControlPlane
+	}
+	if err := validateControlPlane(*controlPlane); err != nil {
+		return err
+	}
+
+	client := controlplane.New(*controlPlane)
+	client.Credential = state.Credential
+	caps := systeminfo.Detect(version, *stateDir)
+	dockerClient, dockerErr := docker.New("")
+	if dockerErr != nil {
+		logJSON("warn", "docker is unavailable; container operations will fail", map[string]any{"error": dockerErr.Error()})
+	} else {
+		pingContext, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		if err := dockerClient.Ping(pingContext); err != nil {
+			logJSON("warn", "docker ping failed; container operations may fail", map[string]any{"error": err.Error()})
+			dockerClient = nil
+		}
+		cancel()
+	}
+	logJSON("info", "agent started", map[string]any{
+		"serverId": state.ServerID,
+		"version":  version,
+		"arch":     caps.Arch,
+		"docker":   dockerClient != nil,
+	})
+
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
+
+	if *once {
+		if _, err := heartbeatAndDrain(client, dockerClient, caps, state.ServerID); err != nil {
+			return err
+		}
+		return nil
+	}
+
+	heartbeatErrors := make(chan error, 1)
+	go func() {
+		for {
+			next, err := heartbeatOnce(client, dockerClient, caps, state.ServerID)
+			if err != nil {
+				if isAuthError(err) {
+					heartbeatErrors <- err
+					return
+				}
+				logJSON("warn", "heartbeat failed; retrying", map[string]any{"error": err.Error()})
+				next = 15 * time.Second
+			}
+			select {
+			case <-stop:
+				return
+			case <-time.After(next):
+			}
+		}
+	}()
+
+	for {
+		select {
+		case err := <-heartbeatErrors:
+			return fmt.Errorf("agent credential rejected: %w", err)
+		case <-stop:
+			logJSON("info", "agent stopping", nil)
+			return nil
+		default:
+		}
+		operation, err := client.NextOperation()
+		if err != nil {
+			if isAuthError(err) {
+				return fmt.Errorf("agent credential rejected: %w", err)
+			}
+			logJSON("warn", "operation poll failed; retrying", map[string]any{"error": err.Error()})
+			time.Sleep(10 * time.Second)
+			continue
+		}
+		if operation == nil {
+			time.Sleep(2 * time.Second)
+			continue
+		}
+		execute(client, dockerClient, operation, caps)
+	}
+}
+
+func heartbeatOnce(client *controlplane.Client, dockerClient *docker.Client, caps systeminfo.Capabilities, serverID string) (time.Duration, error) {
+	reports := collectContainers(dockerClient)
+	heartbeat, err := client.Heartbeat(caps, reports)
+	if err != nil {
+		return 0, err
+	}
+	if heartbeat.MaintenanceMode {
+		logJSON("info", "server is in maintenance mode", map[string]any{"serverId": serverID})
+	}
+	interval := heartbeat.HeartbeatIntervalSecond
+	if interval <= 0 {
+		interval = 15
+	}
+	return time.Duration(interval) * time.Second, nil
+}
+
+func heartbeatAndDrain(client *controlplane.Client, dockerClient *docker.Client, caps systeminfo.Capabilities, serverID string) (time.Duration, error) {
+	interval, err := heartbeatOnce(client, dockerClient, caps, serverID)
+	if err != nil {
+		return 0, err
+	}
+	for index := 0; index < 20; index++ {
+		operation, err := client.NextOperation()
+		if err != nil {
+			return 0, err
+		}
+		if operation == nil {
+			break
+		}
+		execute(client, dockerClient, operation, caps)
+	}
+	return interval, nil
+}
+
+func collectContainers(client *docker.Client) []controlplane.ContainerReport {
+	if client == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	containers, err := client.ListManaged(ctx)
+	if err != nil {
+		logJSON("warn", "failed to list managed containers", map[string]any{"error": err.Error()})
+		return nil
+	}
+	reports := make([]controlplane.ContainerReport, 0, len(containers))
+	for _, container := range containers {
+		serviceID := container.Labels["abarhost.service_id"]
+		if serviceID == "" {
+			continue
+		}
+		report := controlplane.ContainerReport{
+			ServiceID:   serviceID,
+			ContainerID: container.ID,
+			State:       container.State,
+		}
+		if state, err := client.Inspect(ctx, container.ID); err == nil {
+			report.State = state.Status
+			report.OOMKilled = state.OOMKilled
+			report.ExitCode = state.ExitCode
+			report.RestartCount = state.RestartCount
+			report.Health = state.Health
+		}
+		reports = append(reports, report)
+		if len(reports) >= 200 {
+			break
+		}
+	}
+	return reports
+}
+
+func execute(client *controlplane.Client, dockerClient *docker.Client, operation *controlplane.Operation, caps systeminfo.Capabilities) {
+	logJSON("info", "executing operation", map[string]any{"operationId": operation.ID, "type": operation.Type})
+	if operation.Type == "AGENT_PROBE" {
+		report(client, operation.ID, "SUCCEEDED", map[string]any{
+			"capabilities": caps,
+			"probedAt":     time.Now().UTC().Format(time.RFC3339),
+		}, "", "")
+		return
+	}
+	if dockerClient == nil {
+		report(client, operation.ID, "FAILED", nil, "DOCKER_UNAVAILABLE", "Docker Engine is not reachable on this server.")
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
+	defer cancel()
+
+	switch operation.Type {
+	case "CREATE_SERVICE":
+		createService(ctx, client, dockerClient, operation)
+	case "START_SERVICE", "STOP_SERVICE", "RESTART_SERVICE", "DELETE_SERVICE":
+		controlService(ctx, client, dockerClient, operation)
+	default:
+		report(client, operation.ID, "FAILED", nil, "AGENT_UNSUPPORTED_OPERATION", "This agent version does not support the requested operation.")
+	}
+}
+
+func createService(ctx context.Context, client *controlplane.Client, dockerClient *docker.Client, operation *controlplane.Operation) {
+	payload := operation.Payload
+	spec := docker.ContainerSpec{
+		Name:         stringValue(payload, "containerName"),
+		Image:        stringValue(payload, "image"),
+		CPUMillis:    intValue(payload, "cpuMillicores"),
+		MemoryMB:     intValue(payload, "memoryMb"),
+		PidsLimit:    512,
+		InternalPort: intValue(payload, "internalPort"),
+		Labels: map[string]string{
+			"abarhost.managed":        "true",
+			"abarhost.workspace_id":   stringValue(payload, "workspaceId"),
+			"abarhost.project_id":     stringValue(payload, "projectId"),
+			"abarhost.environment_id": stringValue(payload, "environmentId"),
+			"abarhost.service_id":     stringValue(payload, "serviceId"),
+			"abarhost.operation_id":   operation.ID,
+		},
+	}
+	policySpec := policy.Spec{
+		Image:       spec.Image,
+		MemoryMB:    spec.MemoryMB,
+		MilliCPU:    spec.CPUMillis,
+		PidsLimit:   spec.PidsLimit,
+		NetworkMode: "bridge",
+	}
+	if err := policy.Validate(policySpec); err != nil {
+		report(client, operation.ID, "FAILED", nil, "POLICY_REJECTED", err.Error())
+		return
+	}
+	if err := dockerClient.PullImage(ctx, spec.Image); err != nil {
+		report(client, operation.ID, "FAILED", nil, "IMAGE_PULL_FAILED", err.Error())
+		return
+	}
+	imageDigest, digestErr := dockerClient.ImageDigest(ctx, spec.Image)
+	if digestErr != nil {
+		imageDigest = ""
+	}
+	containerID, err := dockerClient.EnsureContainer(ctx, spec)
+	if err != nil {
+		report(client, operation.ID, "FAILED", nil, "CONTAINER_CREATE_FAILED", err.Error())
+		return
+	}
+	if err := dockerClient.Start(ctx, containerID); err != nil {
+		report(client, operation.ID, "FAILED", nil, "CONTAINER_START_FAILED", err.Error())
+		return
+	}
+	state, err := dockerClient.Inspect(ctx, containerID)
+	if err != nil {
+		report(client, operation.ID, "SUCCEEDED", map[string]any{"containerId": containerID, "state": "unknown"}, "", "")
+		return
+	}
+	result := map[string]any{
+		"containerId": containerID,
+		"state":       state.Status,
+		"running":     state.Running,
+	}
+	if imageDigest != "" {
+		result["imageDigest"] = imageDigest
+	}
+	report(client, operation.ID, "SUCCEEDED", result, "", "")
+}
+
+func controlService(ctx context.Context, client *controlplane.Client, dockerClient *docker.Client, operation *controlplane.Operation) {
+	containerID := stringValue(operation.Payload, "containerId")
+	containerName := stringValue(operation.Payload, "containerName")
+	target := containerID
+	if target == "" {
+		target = containerName
+	}
+	if target == "" {
+		report(client, operation.ID, "FAILED", nil, "CONTAINER_NOT_FOUND", "No container identity was supplied.")
+		return
+	}
+
+	if operation.Type == "DELETE_SERVICE" {
+		if containerID == "" {
+			if _, found, err := dockerClient.InspectByName(ctx, containerName); err != nil || !found {
+				report(client, operation.ID, "SUCCEEDED", map[string]any{"removed": false}, "", "")
+				return
+			}
+		}
+		if err := dockerClient.Remove(ctx, target); err != nil {
+			report(client, operation.ID, "FAILED", nil, "CONTAINER_REMOVE_FAILED", err.Error())
+			return
+		}
+		report(client, operation.ID, "SUCCEEDED", map[string]any{"removed": true}, "", "")
+		return
+	}
+
+	switch operation.Type {
+	case "START_SERVICE":
+		if err := dockerClient.Start(ctx, target); err != nil {
+			report(client, operation.ID, "FAILED", nil, "CONTAINER_START_FAILED", err.Error())
+			return
+		}
+	case "STOP_SERVICE":
+		if err := dockerClient.Stop(ctx, target, 10); err != nil {
+			report(client, operation.ID, "FAILED", nil, "CONTAINER_STOP_FAILED", err.Error())
+			return
+		}
+	case "RESTART_SERVICE":
+		if err := dockerClient.Restart(ctx, target, 10); err != nil {
+			report(client, operation.ID, "FAILED", nil, "CONTAINER_RESTART_FAILED", err.Error())
+			return
+		}
+	}
+	inspectID := containerID
+	if inspectID == "" {
+		state, found, err := dockerClient.InspectByName(ctx, containerName)
+		if err != nil || !found {
+			report(client, operation.ID, "SUCCEEDED", map[string]any{"state": "unknown"}, "", "")
+			return
+		}
+		inspectID = state.ID
+	}
+	state, err := dockerClient.Inspect(ctx, inspectID)
+	if err != nil {
+		report(client, operation.ID, "SUCCEEDED", map[string]any{"state": "unknown"}, "", "")
+		return
+	}
+	report(client, operation.ID, "SUCCEEDED", map[string]any{
+		"containerId": state.ID,
+		"state":       state.Status,
+		"running":     state.Running,
+	}, "", "")
+}
+
+func report(client *controlplane.Client, operationID, status string, result map[string]any, code, message string) {
+	if err := client.ReportResult(operationID, status, result, code, message); err != nil {
+		logJSON("error", "failed to report operation result", map[string]any{
+			"operationId": operationID,
+			"status":      status,
+			"error":       err.Error(),
+		})
+	}
+}
+
+func stringValue(payload map[string]any, key string) string {
+	if value, ok := payload[key].(string); ok {
+		return strings.TrimSpace(value)
+	}
+	return ""
+}
+
+func intValue(payload map[string]any, key string) int {
+	switch value := payload[key].(type) {
+	case float64:
+		return int(value)
+	case int:
+		return value
+	case json.Number:
+		parsed, _ := strconv.Atoi(value.String())
+		return parsed
+	case string:
+		parsed, _ := strconv.Atoi(value)
+		return parsed
+	default:
+		return 0
+	}
+}
+
+func readToken(flagValue, file string) (string, error) {
+	value := strings.TrimSpace(flagValue)
+	if file != "" {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return "", fmt.Errorf("reading token file: %w", err)
+		}
+		value = strings.TrimSpace(string(data))
+	}
+	if value == "" {
+		return "", errors.New("an enrollment token is required via --token, --token-file or ABARHOST_ENROLLMENT_TOKEN")
+	}
+	return value, nil
+}
+
+func validateControlPlane(rawURL string) error {
+	if strings.HasPrefix(rawURL, "https://") {
+		return nil
+	}
+	if strings.HasPrefix(rawURL, "http://localhost") || strings.HasPrefix(rawURL, "http://127.0.0.1") {
+		return nil
+	}
+	return errors.New("control plane must use https:// outside localhost")
+}
+
+func isAuthError(err error) bool {
+	var apiError *controlplane.APIError
+	return errors.As(err, &apiError) && apiError.Status == 401
+}
+
+func logJSON(level, message string, fields map[string]any) {
+	entry := map[string]any{
+		"timestamp": time.Now().UTC().Format(time.RFC3339),
+		"level":     level,
+		"service":   "abarhost-agent",
+		"message":   message,
+	}
+	for key, value := range fields {
+		entry[key] = value
+	}
+	data, _ := json.Marshal(entry)
+	fmt.Fprintln(os.Stdout, string(data))
+}
+
+func usage() {
+	fmt.Fprint(os.Stderr, `abarhost-agent — AbarHost server agent
+
+Usage:
+  abarhost-agent enroll --control-plane URL --token TOKEN [--state-dir DIR] [--hostname NAME]
+  abarhost-agent run [--control-plane URL] [--token TOKEN] [--state-dir DIR] [--once]
+  abarhost-agent capabilities [--json]
+  abarhost-agent version
+`)
+}

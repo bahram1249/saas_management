@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16.6-alpine
+        env:
+          POSTGRES_USER: abarhost
+          POSTGRES_PASSWORD: abarhost_dev_password
+          POSTGRES_DB: abarhost
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U abarhost -d abarhost"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://abarhost:abarhost_dev_password@localhost:5432/abarhost?schema=public
+      TEST_DATABASE_URL: postgresql://abarhost:abarhost_dev_password@localhost:5432/abarhost_test?schema=public
+      REDIS_URL: redis://localhost:6379
+      APP_ENCRYPTION_KEY: dGVzdC1vbmx5LWVuY3J5cHRpb24ta2V5LTMyYnl0ZXMhIQ==
+      SESSION_COOKIE_NAME: abarhost_session
+      SESSION_TTL_DAYS: 30
+      COOKIE_SECURE: "false"
+      CORS_ORIGINS: http://localhost:3000,http://localhost:3101
+      DEV_EXPOSE_RESET_TOKEN: "true"
+      ENABLE_API_DOCS: "false"
+      PLATFORM_ALLOW_UNTRUSTED_WORKLOADS: "false"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.23.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Create test database
+        run: PGPASSWORD=abarhost_dev_password psql -h localhost -U abarhost -d abarhost -c 'CREATE DATABASE abarhost_test;'
+
+      - name: Generate Prisma client
+        run: pnpm db:generate
+
+      - name: Apply migrations
+        run: pnpm --filter @abarhost/api db:deploy
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: API integration tests
+        run: pnpm test
+
+      - name: Worker tests
+        run: pnpm --filter @abarhost/worker test
+
+      - name: Build
+        run: pnpm build
+
+      - name: Go tests
+        run: pnpm go:test
+
+      - name: Go builds
+        run: pnpm go:build
+
+      - name: Formatting check
+        run: pnpm lint

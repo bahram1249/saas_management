@@ -1,0 +1,48 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { join } from 'node:path';
+import { validateEnv } from './config/env';
+import { PrismaModule } from './prisma/prisma.module';
+import { AuditModule } from './audit/audit.module';
+import { AuthModule } from './auth/auth.module';
+import { WorkspacesModule } from './workspaces/workspaces.module';
+import { ProjectsModule } from './projects/projects.module';
+import { ApiTokensModule } from './api-tokens/api-tokens.module';
+import { AdminModule } from './admin/admin.module';
+import { InfrastructureModule } from './infrastructure/infrastructure.module';
+import { AgentsModule } from './agents/agents.module';
+import { ServicesModule } from './services/services.module';
+import { HealthModule } from './health/health.module';
+import { AuthGuard } from './auth/auth.guard';
+import { CsrfGuard } from './common/csrf.guard';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      cache: true,
+      envFilePath: [join(process.cwd(), '.env'), join(process.cwd(), '../../.env')],
+      validate: validateEnv,
+    }),
+    ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 300 }]),
+    PrismaModule,
+    AuditModule,
+    AuthModule,
+    WorkspacesModule,
+    ProjectsModule,
+    ApiTokensModule,
+    AdminModule,
+    InfrastructureModule,
+    AgentsModule,
+    ServicesModule,
+    HealthModule,
+  ],
+  providers: [
+    { provide: APP_GUARD, useClass: CsrfGuard },
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: AuthGuard },
+  ],
+})
+export class AppModule {}

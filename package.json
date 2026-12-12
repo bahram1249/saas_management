@@ -1,0 +1,30 @@
+{
+  "name": "abarhost",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "concurrently -n api,web,admin,worker -c blue,green,magenta,yellow \"pnpm --filter @abarhost/api dev\" \"pnpm --filter @abarhost/customer-web dev\" \"pnpm --filter @abarhost/admin-web dev\" \"pnpm --filter @abarhost/worker dev\"",
+    "build": "pnpm --filter @abarhost/api build && pnpm --filter @abarhost/worker build && pnpm --filter @abarhost/customer-web build && pnpm --filter @abarhost/admin-web build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm --filter @abarhost/api test",
+    "test:e2e": "pnpm --filter @abarhost/api test:e2e",
+    "lint": "prettier --check \"apps/**/*.{ts,tsx,css,json}\" \"packages/**/*.{ts,tsx,css}\"",
+    "format": "prettier --write \"apps/**/*.{ts,tsx,css,json}\" \"packages/**/*.{ts,tsx,css}\"",
+    "db:generate": "pnpm --filter @abarhost/api db:generate",
+    "db:migrate": "pnpm --filter @abarhost/api db:migrate",
+    "db:seed": "pnpm --filter @abarhost/api db:seed",
+    "go:build": "cd apps/agent && go build ./... && cd ../cli && go build ./...",
+    "go:test": "cd apps/agent && go test ./... && cd ../cli && go test ./...",
+    "test:all": "pnpm --filter @abarhost/api test && pnpm --filter @abarhost/worker test"
+  },
+  "devDependencies": {
+    "concurrently": "9.2.1",
+    "playwright": "1.66.0",
+    "prettier": "3.6.2",
+    "typescript": "5.9.3"
+  }
+}

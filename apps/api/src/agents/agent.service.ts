@@ -1,0 +1,380 @@
+import { Injectable } from '@nestjs/common';
+import { OperationStatus, Prisma } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.module';
+import { AuditService } from '../audit/audit.service';
+import { AppException, ErrorCodes } from '../common/app-exception';
+import { randomToken, sha256 } from '../common/security';
+import type { AgentContext } from './agent.types';
+import type { AgentHeartbeatDto, EnrollAgentDto } from './agent.dto';
+import type { OperationResultDto } from '../infrastructure/operation.dto';
+
+const PROTOCOL_VERSION = 1;
+const HEARTBEAT_SECONDS = 15;
+
+@Injectable()
+export class AgentService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
+
+  async enroll(dto: EnrollAgentDto) {
+    if (dto.protocolVersion !== PROTOCOL_VERSION) {
+      throw new AppException(
+        ErrorCodes.AGENT_PROTOCOL_MISMATCH,
+        'Unsupported agent protocol version; upgrade the agent',
+        400,
+      );
+    }
+    const token = await this.prisma.agentEnrollmentToken.findUnique({
+      where: { tokenHash: sha256(dto.token) },
+      include: { server: { include: { agent: true } } },
+    });
+    if (!token || token.usedAt || token.expiresAt.getTime() < Date.now()) {
+      throw new AppException(
+        ErrorCodes.AGENT_ENROLLMENT_INVALID,
+        'Enrollment token is invalid, used or expired',
+        401,
+      );
+    }
+    if (token.server.agent && !token.server.agent.revokedAt) {
+      throw new AppException(
+        ErrorCodes.AGENT_ALREADY_ENROLLED,
+        'This server already has an active agent. Revoke it first to re-enroll.',
+        409,
+      );
+    }
+
+    const credential = `abha_${randomToken(40)}`;
+    const capabilities = dto.capabilities;
+    let agentId = '';
+
+    await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.agentEnrollmentToken.updateMany({
+        where: { id: token.id, usedAt: null, expiresAt: { gt: new Date() } },
+        data: { usedAt: new Date() },
+      });
+      if (claimed.count !== 1) {
+        throw new AppException(
+          ErrorCodes.AGENT_ENROLLMENT_INVALID,
+          'Enrollment token already used',
+          401,
+        );
+      }
+
+      if (token.server.agent) {
+        const updated = await tx.serverAgent.update({
+          where: { id: token.server.agent.id },
+          data: {
+            credentialHash: sha256(credential),
+            version: capabilities.agentVersion,
+            lastSeenAt: new Date(),
+            revokedAt: null,
+          },
+        });
+        agentId = updated.id;
+      } else {
+        const created = await tx.serverAgent.create({
+          data: {
+            serverId: token.serverId,
+            credentialHash: sha256(credential),
+            version: capabilities.agentVersion,
+            lastSeenAt: new Date(),
+          },
+        });
+        agentId = created.id;
+      }
+
+      await tx.infrastructureServer.update({
+        where: { id: token.serverId },
+        data: {
+          status: 'ONLINE',
+          cpuMillicores: capabilities.cpuCores * 1000,
+          memoryMb: capabilities.memoryMb,
+          diskMb: capabilities.diskMb,
+          arch: capabilities.arch,
+          os: capabilities.os,
+          agentVersion: capabilities.agentVersion,
+          lastHeartbeatAt: new Date(),
+        },
+      });
+    });
+
+    await this.audit.record({
+      action: 'agent.enrolled',
+      targetType: 'infrastructure_server',
+      targetId: token.serverId,
+      metadata: { agentId, arch: capabilities.arch, agentVersion: capabilities.agentVersion },
+    });
+
+    return {
+      serverId: token.serverId,
+      agentId,
+      credential,
+      protocolVersion: PROTOCOL_VERSION,
+      heartbeatIntervalSeconds: HEARTBEAT_SECONDS,
+    };
+  }
+
+  async heartbeat(context: AgentContext, dto: AgentHeartbeatDto) {
+    const data: Prisma.InfrastructureServerUpdateInput = {
+      status: 'ONLINE',
+      lastHeartbeatAt: new Date(),
+      agentVersion: dto.agentVersion,
+    };
+    if (dto.capabilities) {
+      data.cpuMillicores = dto.capabilities.cpuCores * 1000;
+      data.memoryMb = dto.capabilities.memoryMb;
+      data.diskMb = dto.capabilities.diskMb;
+      data.arch = dto.capabilities.arch;
+      data.os = dto.capabilities.os;
+    }
+
+    const [, server] = await this.prisma.$transaction([
+      this.prisma.serverAgent.update({
+        where: { id: context.agentId },
+        data: { lastSeenAt: new Date(), version: dto.agentVersion },
+      }),
+      this.prisma.infrastructureServer.update({
+        where: { id: context.serverId },
+        data,
+        select: { id: true, maintenanceMode: true, status: true },
+      }),
+    ]);
+
+    if (dto.containers?.length) {
+      await this.reconcileContainers(context.serverId, dto.containers);
+    }
+
+    return {
+      ok: true,
+      serverId: server.id,
+      maintenanceMode: server.maintenanceMode,
+      heartbeatIntervalSeconds: HEARTBEAT_SECONDS,
+    };
+  }
+
+  private async reconcileContainers(
+    serverId: string,
+    containers: NonNullable<AgentHeartbeatDto['containers']>,
+  ): Promise<void> {
+    const ids = [...new Set(containers.map((container) => container.serviceId))];
+    const owned = await this.prisma.service.findMany({
+      where: { id: { in: ids }, serverId, deletedAt: null },
+      select: { id: true },
+    });
+    const ownedIds = new Set(owned.map((service) => service.id));
+
+    for (const report of containers) {
+      if (!ownedIds.has(report.serviceId)) continue;
+      let runtimeStatus: 'PROVISIONING' | 'RUNNING' | 'STOPPED' | 'UNHEALTHY' | 'FAILED' | null =
+        null;
+      if (report.oomKilled) runtimeStatus = 'FAILED';
+      else if (report.state === 'running') {
+        runtimeStatus = report.health === 'unhealthy' ? 'UNHEALTHY' : 'RUNNING';
+      } else if (report.state === 'exited') {
+        runtimeStatus = report.exitCode === 0 ? 'STOPPED' : 'FAILED';
+      } else if (report.state === 'dead') runtimeStatus = 'FAILED';
+      else if (report.state === 'paused') runtimeStatus = 'UNHEALTHY';
+      else if (report.state === 'created' || report.state === 'restarting') {
+        runtimeStatus = 'PROVISIONING';
+      } else if (report.state === 'removing') runtimeStatus = 'STOPPED';
+      if (!runtimeStatus) continue;
+
+      await this.prisma.service.updateMany({
+        where: { id: report.serviceId, serverId, deletedAt: null },
+        data: {
+          runtimeStatus,
+          containerId: report.containerId,
+          ...(runtimeStatus === 'RUNNING' ? { lastStartedAt: new Date(), lastError: null } : {}),
+          ...(runtimeStatus === 'FAILED'
+            ? {
+                lastError: report.oomKilled
+                  ? 'CONTAINER_OOM_KILLED'
+                  : report.state === 'restarting'
+                    ? 'CONTAINER_CRASH_LOOP'
+                    : `Container exited with code ${report.exitCode}`,
+              }
+            : {}),
+        },
+      });
+    }
+  }
+
+  async nextOperation(serverId: string) {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const candidate = await this.prisma.operation.findFirst({
+        where: { serverId, status: 'PENDING' },
+        orderBy: { createdAt: 'asc' },
+        select: { id: true },
+      });
+      if (!candidate) return null;
+
+      const claimed = await this.prisma.operation.updateMany({
+        where: { id: candidate.id, status: 'PENDING' },
+        data: { status: 'RUNNING', startedAt: new Date(), attempts: { increment: 1 } },
+      });
+      if (claimed.count === 1) {
+        return this.prisma.operation.findUnique({
+          where: { id: candidate.id },
+          select: {
+            id: true,
+            type: true,
+            payload: true,
+            attempts: true,
+            createdAt: true,
+            correlationId: true,
+          },
+        });
+      }
+    }
+    return null;
+  }
+
+  async recordResult(serverId: string, operationId: string, dto: OperationResultDto) {
+    const operation = await this.prisma.operation.findFirst({
+      where: { id: operationId, serverId },
+      select: {
+        id: true,
+        status: true,
+        type: true,
+        targetType: true,
+        targetId: true,
+        errorCode: true,
+        errorMessage: true,
+      },
+    });
+    if (!operation) {
+      throw new AppException(
+        ErrorCodes.OPERATION_NOT_FOUND,
+        'Operation not found for this agent',
+        404,
+      );
+    }
+    if (this.isTerminal(operation.status)) {
+      return this.operationView(operation.id);
+    }
+    if (operation.status !== 'RUNNING') {
+      throw new AppException(
+        ErrorCodes.OPERATION_STATE_INVALID,
+        'Operation must be claimed before reporting a result',
+        409,
+      );
+    }
+
+    const updated = await this.prisma.operation.updateMany({
+      where: { id: operationId, status: 'RUNNING' },
+      data: {
+        status: dto.status,
+        progress: dto.status === 'SUCCEEDED' ? 100 : 0,
+        result: (dto.result ?? {}) as Prisma.InputJsonValue,
+        errorCode: dto.errorCode ?? null,
+        errorMessage: dto.errorMessage ?? null,
+        finishedAt: new Date(),
+      },
+    });
+    if (updated.count === 1) {
+      await this.applyServiceResult(operation.type, operation.targetType, operation.targetId, dto);
+    }
+    return this.operationView(operation.id);
+  }
+
+  private async applyServiceResult(
+    type: string,
+    targetType: string,
+    serviceId: string | null,
+    dto: OperationResultDto,
+  ): Promise<void> {
+    if (targetType !== 'service' || !serviceId) return;
+    const service = await this.prisma.service.findUnique({
+      where: { id: serviceId },
+      select: { serverId: true, cpuMillicores: true, memoryMb: true, deletedAt: true },
+    });
+    if (!service) return;
+    const succeeded = dto.status === 'SUCCEEDED';
+    if (type === 'DELETE_SERVICE') {
+      if (!succeeded) return;
+      if (!service.deletedAt) {
+        await this.prisma.service.update({
+          where: { id: serviceId },
+          data: {
+            runtimeStatus: 'STOPPED',
+            deletedAt: new Date(),
+            containerId: null,
+            lastError: null,
+          },
+        });
+        if (service.serverId) {
+          await this.prisma.infrastructureServer
+            .update({
+              where: { id: service.serverId },
+              data: {
+                reservedCpuMillicores: { decrement: service.cpuMillicores },
+                reservedMemoryMb: { decrement: service.memoryMb },
+              },
+            })
+            .catch(() => undefined);
+        }
+      }
+      return;
+    }
+
+    if (!succeeded) {
+      const message = (dto.errorMessage ?? dto.errorCode ?? 'Container operation failed').slice(
+        0,
+        1000,
+      );
+      const nextStatus =
+        type === 'STOP_SERVICE' || type === 'RESTART_SERVICE' ? 'UNHEALTHY' : 'FAILED';
+      await this.prisma.service.update({
+        where: { id: serviceId },
+        data: { runtimeStatus: nextStatus, lastError: message },
+      });
+      return;
+    }
+
+    if (type === 'CREATE_SERVICE' || type === 'START_SERVICE' || type === 'RESTART_SERVICE') {
+      const result = (dto.result ?? {}) as Record<string, unknown>;
+      const containerId = typeof result.containerId === 'string' ? result.containerId : undefined;
+      const imageDigest = typeof result.imageDigest === 'string' ? result.imageDigest : undefined;
+      await this.prisma.service.update({
+        where: { id: serviceId },
+        data: {
+          runtimeStatus: 'RUNNING',
+          lastStartedAt: new Date(),
+          lastError: null,
+          ...(containerId ? { containerId } : {}),
+          ...(imageDigest ? { imageDigest } : {}),
+        },
+      });
+      return;
+    }
+    if (type === 'STOP_SERVICE') {
+      await this.prisma.service.update({
+        where: { id: serviceId },
+        data: { runtimeStatus: 'STOPPED', lastError: null },
+      });
+    }
+  }
+
+  private isTerminal(status: OperationStatus): boolean {
+    return status === 'SUCCEEDED' || status === 'FAILED' || status === 'CANCELLED';
+  }
+
+  private async operationView(operationId: string) {
+    return this.prisma.operation.findUniqueOrThrow({
+      where: { id: operationId },
+      select: {
+        id: true,
+        type: true,
+        status: true,
+        progress: true,
+        attempts: true,
+        errorCode: true,
+        errorMessage: true,
+        result: true,
+        finishedAt: true,
+      },
+    });
+  }
+}

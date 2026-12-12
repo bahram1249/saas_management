@@ -1,0 +1,910 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Identity
+// ---------------------------------------------------------------------------
+
+model User {
+  id               String   @id @default(cuid())
+  email            String   @unique
+  passwordHash     String
+  name             String
+  locale           String   @default("fa")
+  timezone         String   @default("Asia/Tehran")
+  isPlatformAdmin  Boolean  @default(false)
+  emailVerifiedAt  DateTime?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  memberships         Membership[]
+  sessions            Session[]
+  passwordResetTokens PasswordResetToken[]
+  invitationsSent     Invitation[]         @relation("InvitationInviter")
+  apiTokens           ApiToken[]
+  auditEvents         AuditEvent[]
+  operations          Operation[]          @relation("OperationActor")
+  notifications       Notification[]
+  paymentsRecorded    Payment[]            @relation("PaymentRecorder")
+  workspacesCreated   Workspace[]          @relation("WorkspaceCreator")
+}
+
+model Session {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash    String    @unique
+  userAgent    String?
+  ipHash       String?
+  expiresAt    DateTime
+  lastUsedAt   DateTime  @default(now())
+  revokedAt    DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// ---------------------------------------------------------------------------
+// Tenancy
+// ---------------------------------------------------------------------------
+
+enum WorkspaceRole {
+  OWNER
+  ADMIN
+  DEVELOPER
+  VIEWER
+}
+
+model Workspace {
+  id             String   @id @default(cuid())
+  name           String
+  slug           String   @unique
+  createdByUserId String?
+  createdBy      User?    @relation("WorkspaceCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  memberships      Membership[]
+  invitations      Invitation[]
+  projects         Project[]
+  services         Service[]
+  apiTokens        ApiToken[]
+  auditEvents      AuditEvent[]
+  volumes          Volume[]
+  deployments      Deployment[]
+  domains          Domain[]
+  certificates     Certificate[]
+  environmentVars  EnvironmentVariable[]
+  subscription     Subscription?
+  wallet           Wallet?
+  invoices         Invoice[]
+  payments         Payment[]
+  backups          Backup[]
+  notifications    Notification[]
+  operations       Operation[]
+  managedAllocations ManagedAllocation[]
+}
+
+model Membership {
+  id          String        @id @default(cuid())
+  workspaceId String
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role        WorkspaceRole @default(VIEWER)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@unique([workspaceId, userId])
+  @@index([userId])
+}
+
+model Invitation {
+  id          String        @id @default(cuid())
+  workspaceId String
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  email       String
+  role        WorkspaceRole
+  tokenHash   String        @unique
+  invitedById String
+  invitedBy   User          @relation("InvitationInviter", fields: [invitedById], references: [id], onDelete: Cascade)
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime      @default(now())
+
+  @@index([workspaceId, email])
+  @@index([expiresAt])
+}
+
+model Project {
+  id          String   @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  name        String
+  slug        String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  environments Environment[]
+  services     Service[]
+
+  @@unique([workspaceId, slug])
+  @@index([workspaceId, createdAt])
+}
+
+enum EnvironmentKind {
+  PRODUCTION
+  STAGING
+  DEVELOPMENT
+}
+
+model Environment {
+  id        String          @id @default(cuid())
+  projectId String
+  project   Project         @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  name      String
+  slug      String
+  kind      EnvironmentKind @default(DEVELOPMENT)
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  services Service[]
+
+  @@unique([projectId, slug])
+}
+
+// ---------------------------------------------------------------------------
+// Services & infrastructure
+// ---------------------------------------------------------------------------
+
+enum ServiceKind {
+  APPLICATION
+  DATABASE
+  CACHE
+  STORAGE
+  MESSAGE_BROKER
+  SEARCH
+  WEB_SERVER
+  AUTOMATION
+  CUSTOM
+}
+
+enum ServiceOwnership {
+  DEDICATED
+  SHARED
+}
+
+enum RuntimeStatus {
+  PROVISIONING
+  RUNNING
+  STOPPED
+  UNHEALTHY
+  FAILED
+  SUSPENDED
+}
+
+model Service {
+  id              String         @id @default(cuid())
+  workspaceId     String
+  workspace       Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  projectId       String
+  project         Project        @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  environmentId   String
+  environment     Environment    @relation(fields: [environmentId], references: [id], onDelete: Cascade)
+  name            String
+  slug            String
+  kind            ServiceKind
+  ownership       ServiceOwnership @default(DEDICATED)
+  runtimeStatus   RuntimeStatus  @default(PROVISIONING)
+  templateId      String?
+  template        ServiceTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  serverId        String?
+  server          InfrastructureServer? @relation(fields: [serverId], references: [id], onDelete: SetNull)
+  image           String?
+  imageDigest     String?
+  cpuMillicores   Int            @default(250)
+  memoryMb        Int            @default(256)
+  storageMb       Int            @default(0)
+  internalPort    Int?
+  healthPath      String?
+  publiclyExposed Boolean        @default(false)
+  currentDeploymentId String?
+  containerId     String?
+  containerName   String?        @unique
+  lastError       String?
+  lastStartedAt   DateTime?
+  deletedAt       DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  deployments    Deployment[]
+  volumes        Volume[]
+  domains        Domain[]
+  backups        Backup[]
+  managedAllocations ManagedAllocation[]
+
+  @@unique([environmentId, slug])
+  @@index([workspaceId, projectId])
+  @@index([serverId])
+}
+
+model ServiceTemplate {
+  id                 String      @id @default(cuid())
+  key                String      @unique
+  name               String
+  category           ServiceKind
+  description        String
+  icon               String?
+  versions           Json        @default("[]")
+  dockerImage        String?
+  defaultPort        Int?
+  defaultCpuMillicores Int       @default(250)
+  defaultMemoryMb    Int         @default(256)
+  defaultStorageMb   Int         @default(0)
+  configSchema       Json        @default("{}")
+  enabled            Boolean     @default(true)
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  services Service[]
+}
+
+enum ServerStatus {
+  ONLINE
+  OFFLINE
+  MAINTENANCE
+  DRAINING
+}
+
+enum ServerRole {
+  APPLICATION
+  DATABASE
+  BUILD
+  BACKUP
+  DEDICATED
+}
+
+model InfrastructureServer {
+  id                    String       @id @default(cuid())
+  name                  String
+  hostname              String       @unique
+  status                ServerStatus @default(OFFLINE)
+  roles                 ServerRole[] @default([APPLICATION])
+  labels                String[]     @default([])
+  cpuMillicores         Int
+  memoryMb              Int
+  diskMb                Int
+  reservedCpuMillicores Int          @default(0)
+  reservedMemoryMb      Int          @default(0)
+  arch                  String       @default("amd64")
+  os                    String?
+  agentVersion          String?
+  lastHeartbeatAt       DateTime?
+  maintenanceMode       Boolean      @default(false)
+  createdAt             DateTime     @default(now())
+  updatedAt             DateTime     @updatedAt
+
+  agent      ServerAgent?
+  enrollmentTokens AgentEnrollmentToken[]
+  services   Service[]
+  volumes    Volume[]
+  operations Operation[]
+}
+
+model ServerAgent {
+  id             String   @id @default(cuid())
+  serverId       String   @unique
+  server         InfrastructureServer @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  credentialHash String   @unique
+  version        String?
+  lastSeenAt     DateTime?
+  revokedAt      DateTime?
+  createdAt      DateTime @default(now())
+
+  nonces AgentNonce[]
+}
+
+model AgentEnrollmentToken {
+  id        String   @id @default(cuid())
+  serverId  String
+  server    InfrastructureServer @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
+}
+
+model AgentNonce {
+  id        String      @id @default(cuid())
+  agentId   String
+  agent     ServerAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  nonce     String
+  expiresAt DateTime
+  createdAt DateTime    @default(now())
+
+  @@unique([agentId, nonce])
+  @@index([expiresAt])
+}
+
+enum OperationType {
+  CREATE_SERVICE
+  START_SERVICE
+  STOP_SERVICE
+  RESTART_SERVICE
+  DELETE_SERVICE
+  DEPLOY_RELEASE
+  ROLLBACK_RELEASE
+  APPLY_CONFIG
+  RESIZE_VOLUME
+  CREATE_VOLUME
+  DELETE_VOLUME
+  ISSUE_CERTIFICATE
+  APPLY_ROUTE
+  REMOVE_ROUTE
+  CREATE_BACKUP
+  RESTORE_BACKUP
+  SUSPEND_SERVICE
+  MIGRATE_SERVICE
+  AGENT_PROBE
+}
+
+enum OperationStatus {
+  PENDING
+  RUNNING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+}
+
+model Operation {
+  id             String          @id @default(cuid())
+  workspaceId    String?
+  workspace      Workspace?      @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  serverId       String?
+  server         InfrastructureServer? @relation(fields: [serverId], references: [id], onDelete: SetNull)
+  actorUserId    String?
+  actor          User?           @relation("OperationActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  type           OperationType
+  status         OperationStatus @default(PENDING)
+  targetType     String
+  targetId       String?
+  idempotencyKey String          @unique
+  payload        Json            @default("{}")
+  result         Json?
+  progress       Int             @default(0)
+  attempts       Int             @default(0)
+  maxAttempts    Int             @default(5)
+  errorCode      String?
+  errorMessage   String?
+  correlationId  String
+  createdAt      DateTime        @default(now())
+  startedAt      DateTime?
+  finishedAt     DateTime?
+  updatedAt      DateTime        @updatedAt
+
+  @@index([workspaceId, createdAt])
+  @@index([status, createdAt])
+  @@index([serverId, status])
+}
+
+// ---------------------------------------------------------------------------
+// Storage / deployment / networking
+// ---------------------------------------------------------------------------
+
+enum VolumeStatus {
+  CREATING
+  READY
+  EXPANDING
+  DELETING
+  FAILED
+}
+
+model Volume {
+  id          String       @id @default(cuid())
+  workspaceId String
+  workspace   Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  serviceId   String?
+  service     Service?     @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  serverId    String?
+  server      InfrastructureServer? @relation(fields: [serverId], references: [id], onDelete: SetNull)
+  name        String
+  sizeMb      Int
+  usedMb      Int          @default(0)
+  mountPath   String?
+  readOnly    Boolean      @default(false)
+  status      VolumeStatus @default(CREATING)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@unique([serviceId, name])
+  @@index([workspaceId])
+}
+
+enum DeploymentStatus {
+  QUEUED
+  UPLOADING
+  BUILDING
+  STARTING
+  VERIFYING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+}
+
+model Deployment {
+  id           String           @id @default(cuid())
+  workspaceId  String
+  workspace    Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  serviceId    String
+  service      Service          @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  version      String
+  status       DeploymentStatus @default(QUEUED)
+  source       String           @default("SOURCE")
+  imageDigest  String?
+  artifactKey  String?
+  contentHash  String?
+  errorCode    String?
+  errorMessage String?
+  createdById  String?
+  startedAt    DateTime?
+  finishedAt   DateTime?
+  createdAt    DateTime         @default(now())
+
+  artifact DeploymentArtifact?
+
+  @@index([serviceId, createdAt])
+  @@index([workspaceId, createdAt])
+}
+
+model DeploymentArtifact {
+  id          String     @id @default(cuid())
+  deploymentId String    @unique
+  deployment  Deployment @relation(fields: [deploymentId], references: [id], onDelete: Cascade)
+  imageRef    String?
+  imageDigest String?
+  contentHash String
+  sizeBytes   BigInt?
+  storageKey  String?
+  createdAt   DateTime   @default(now())
+}
+
+enum DomainStatus {
+  PENDING_VERIFICATION
+  VERIFIED
+  ACTIVE
+  FAILED
+}
+
+model Domain {
+  id                  String       @id @default(cuid())
+  workspaceId         String
+  workspace           Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  serviceId           String?
+  service             Service?     @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  fqdn                String       @unique
+  status              DomainStatus @default(PENDING_VERIFICATION)
+  verificationToken   String
+  verifiedAt          DateTime?
+  isPlatformSubdomain Boolean      @default(false)
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+
+  certificate Certificate?
+
+  @@index([workspaceId])
+}
+
+enum CertificateStatus {
+  PENDING
+  ISSUED
+  RENEWING
+  EXPIRED
+  FAILED
+}
+
+model Certificate {
+  id         String            @id @default(cuid())
+  workspaceId String
+  workspace  Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  domainId   String            @unique
+  domain     Domain            @relation(fields: [domainId], references: [id], onDelete: Cascade)
+  status     CertificateStatus @default(PENDING)
+  issuer     String?
+  hostname   String
+  certPem    String?
+  keyEncrypted String?
+  issuedAt   DateTime?
+  expiresAt  DateTime?
+  lastError  String?
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+
+  @@index([workspaceId])
+  @@index([expiresAt])
+}
+
+enum EnvVarScope {
+  PROJECT
+  ENVIRONMENT
+  SERVICE
+}
+
+enum EnvVarType {
+  PLAIN
+  SECRET
+  REFERENCE
+}
+
+model EnvironmentVariable {
+  id             String      @id @default(cuid())
+  workspaceId    String
+  workspace      Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  scope          EnvVarScope
+  scopeId        String
+  key            String
+  valueEncrypted String
+  type           EnvVarType  @default(PLAIN)
+  isProtected    Boolean     @default(false)
+  updatedById    String?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  @@unique([scope, scopeId, key])
+  @@index([workspaceId])
+}
+
+// ---------------------------------------------------------------------------
+// Commerce
+// ---------------------------------------------------------------------------
+
+model Plan {
+  id                  String   @id @default(cuid())
+  key                 String   @unique
+  name                String
+  description         String?
+  monthlyPriceIrr     BigInt
+  annualPriceIrr      BigInt
+  cpuMillicores       Int
+  memoryMb            Int
+  storageMb           Int
+  backupMb            Int      @default(0)
+  projectsLimit       Int
+  servicesLimit       Int
+  domainsLimit        Int
+  membersLimit        Int
+  deploymentRetention Int      @default(5)
+  logRetentionDays    Int      @default(7)
+  isActive            Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  subscriptions Subscription[]
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  GRACE
+  SUSPENDED
+  CANCELLED
+  EXPIRED
+}
+
+model Subscription {
+  id                 String             @id @default(cuid())
+  workspaceId        String             @unique
+  workspace          Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  planId             String
+  plan               Plan               @relation(fields: [planId], references: [id], onDelete: Restrict)
+  status             SubscriptionStatus @default(TRIALING)
+  currentPeriodStart DateTime
+  currentPeriodEnd   DateTime
+  priceIrr           BigInt
+  cancelAtPeriodEnd  Boolean            @default(false)
+  graceEndsAt        DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  invoices Invoice[]
+
+  @@index([status, currentPeriodEnd])
+}
+
+model Wallet {
+  id            String   @id @default(cuid())
+  workspaceId   String   @unique
+  workspace     Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  balanceIrr    BigInt   @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  transactions WalletTransaction[]
+}
+
+model WalletTransaction {
+  id              String   @id @default(cuid())
+  walletId        String
+  wallet          Wallet   @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  amountIrr       BigInt
+  balanceAfterIrr BigInt
+  type            String
+  description     String
+  idempotencyKey  String   @unique
+  createdAt       DateTime @default(now())
+
+  @@index([walletId, createdAt])
+}
+
+enum InvoiceStatus {
+  DRAFT
+  OPEN
+  PAID
+  VOID
+  OVERDUE
+}
+
+model Invoice {
+  id             String        @id @default(cuid())
+  workspaceId    String
+  workspace      Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  subscriptionId String?
+  subscription   Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  number         String        @unique
+  status         InvoiceStatus @default(DRAFT)
+  subtotalIrr    BigInt
+  discountIrr    BigInt        @default(0)
+  taxIrr         BigInt        @default(0)
+  totalIrr       BigInt
+  currency       String        @default("IRR")
+  periodStart    DateTime?
+  periodEnd      DateTime?
+  dueAt          DateTime?
+  paidAt         DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  items    InvoiceItem[]
+  payments Payment[]
+
+  @@index([workspaceId, createdAt])
+  @@index([status])
+}
+
+model InvoiceItem {
+  id           String  @id @default(cuid())
+  invoiceId    String
+  invoice      Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  description  String
+  quantity     Int     @default(1)
+  unitPriceIrr BigInt
+  amountIrr    BigInt
+
+  @@index([invoiceId])
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+}
+
+enum PaymentMethod {
+  GATEWAY
+  MANUAL
+}
+
+model Payment {
+  id             String        @id @default(cuid())
+  workspaceId    String
+  workspace      Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  invoiceId      String?
+  invoice        Invoice?      @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  amountIrr      BigInt
+  status         PaymentStatus @default(PENDING)
+  method         PaymentMethod @default(GATEWAY)
+  gatewayRef     String?       @unique
+  idempotencyKey String        @unique
+  recordedById   String?
+  recordedBy     User?         @relation("PaymentRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
+  paidAt         DateTime?
+  createdAt      DateTime      @default(now())
+
+  @@index([workspaceId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Backups / notifications / shared services
+// ---------------------------------------------------------------------------
+
+enum BackupStatus {
+  PENDING
+  RUNNING
+  SUCCEEDED
+  FAILED
+  DELETED
+}
+
+enum BackupStrategy {
+  NATIVE_LOGICAL
+  NATIVE_PHYSICAL
+  VOLUME_SNAPSHOT
+  OBJECT_STORAGE
+}
+
+model Backup {
+  id          String         @id @default(cuid())
+  workspaceId String
+  workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  serviceId   String
+  service     Service        @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  status      BackupStatus   @default(PENDING)
+  strategy    BackupStrategy
+  sizeBytes   BigInt?
+  storageKey  String?
+  checksum    String?
+  startedAt   DateTime?
+  completedAt DateTime?
+  errorCode   String?
+  createdAt   DateTime       @default(now())
+
+  @@index([workspaceId, createdAt])
+  @@index([serviceId, createdAt])
+}
+
+enum NotificationType {
+  DEPLOYMENT_SUCCEEDED
+  DEPLOYMENT_FAILED
+  SERVICE_UNHEALTHY
+  RESOURCE_EXHAUSTION
+  STORAGE_WARNING
+  BACKUP_FAILED
+  CERTIFICATE_EXPIRING
+  SUBSCRIPTION_RENEWING
+  INSUFFICIENT_BALANCE
+  MAINTENANCE
+}
+
+model Notification {
+  id          String           @id @default(cuid())
+  workspaceId String
+  workspace   Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  userId      String?
+  user        User?            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type        NotificationType
+  titleKey    String
+  bodyKey     String
+  metadata    Json             @default("{}")
+  readAt      DateTime?
+  dedupKey    String?          @unique
+  createdAt   DateTime         @default(now())
+
+  @@index([workspaceId, createdAt])
+  @@index([userId, readAt])
+}
+
+enum ManagedInstanceType {
+  SQLSERVER
+  POSTGRESQL
+  REDIS
+  OBJECT_STORAGE
+}
+
+enum ManagedInstanceStatus {
+  PROVISIONING
+  ONLINE
+  DEGRADED
+  OFFLINE
+  MAINTENANCE
+}
+
+model ManagedInstance {
+  id                  String               @id @default(cuid())
+  type                ManagedInstanceType
+  name                String
+  host                String
+  port                Int
+  status              ManagedInstanceStatus @default(PROVISIONING)
+  capacityMb          Int
+  usedMb              Int                  @default(0)
+  cpuCores            Int?
+  memoryMb            Int?
+  adminSecretEncrypted String
+  licenseInfo         String?
+  monthlyCostIrr      BigInt?
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+
+  allocations ManagedAllocation[]
+}
+
+enum AllocationStatus {
+  ACTIVE
+  SUSPENDED
+  DELETED
+}
+
+model ManagedAllocation {
+  id              String            @id @default(cuid())
+  instanceId      String
+  instance        ManagedInstance   @relation(fields: [instanceId], references: [id], onDelete: Restrict)
+  workspaceId     String
+  workspace       Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  serviceId       String?
+  service         Service?          @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  databaseName    String
+  username        String
+  secretEncrypted String
+  quotaMb         Int
+  priceIrr        BigInt
+  status          AllocationStatus  @default(ACTIVE)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@unique([instanceId, databaseName])
+  @@index([workspaceId])
+}
+
+// ---------------------------------------------------------------------------
+// API tokens / audit
+// ---------------------------------------------------------------------------
+
+model ApiToken {
+  id          String    @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdById String
+  createdBy   User      @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  name        String
+  prefix      String
+  tokenHash   String    @unique
+  scopes      String[]  @default([])
+  expiresAt   DateTime
+  lastUsedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([workspaceId])
+}
+
+model AuditEvent {
+  id          String    @id @default(cuid())
+  workspaceId String?
+  workspace   Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  actorUserId String?
+  actor       User?     @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+  action      String
+  targetType  String
+  targetId    String?
+  metadata    Json      @default("{}")
+  ipHash      String?
+  requestId   String?
+  createdAt   DateTime  @default(now())
+
+  @@index([workspaceId, createdAt])
+  @@index([actorUserId, createdAt])
+}

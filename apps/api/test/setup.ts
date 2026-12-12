@@ -1,0 +1,13 @@
+import { loadEnvFile } from 'node:process';
+import { resolve } from 'node:path';
+
+loadEnvFile(resolve(__dirname, '../../../.env'));
+
+process.env.NODE_ENV = 'test';
+if (!process.env.TEST_DATABASE_URL) {
+  throw new Error('TEST_DATABASE_URL is required for integration tests');
+}
+process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+process.env.DEV_EXPOSE_RESET_TOKEN = 'true';
+process.env.ENABLE_API_DOCS = 'false';
+process.env.PLATFORM_ALLOW_UNTRUSTED_WORKLOADS = 'false';
