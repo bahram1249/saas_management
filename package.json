@@ -52,7 +52,9 @@
     "test:e2e:security": "bash infrastructure/scripts/local/test-security.sh",
     "test:e2e:billing:ui": "node infrastructure/scripts/verify-billing-ui.mjs",
     "infra:backup": "docker compose -f infrastructure/docker/compose.dev.yml --profile backup up -d minio",
-    "test:e2e:backup-storage": "bash infrastructure/scripts/local/test-backup-storage.sh"
+    "test:e2e:backup-storage": "bash infrastructure/scripts/local/test-backup-storage.sh",
+    "infra:acme": "docker compose -f infrastructure/docker/compose.dev.yml --profile acme up -d pebble",
+    "test:e2e:acme": "bash infrastructure/scripts/local/test-acme.sh"
   },
   "devDependencies": {
     "concurrently": "9.2.1",

@@ -51,6 +51,7 @@ Overall: **82 / 194 tasks accepted** (42.3%). Percentages are task-count only.
 - Security: baseline suite passes (`pnpm test:e2e:security`) covering headers, CORS, CSRF, 401 boundaries, agent policy and metrics PII; SSRF/archive/terminal/billing/dependency checks remain.
 - Billing: local payment simulator top-up (signed, expiring, idempotent callbacks) and wallet UI verified; plans/invoices/entitlements/real gateway remain.
 - Backup dependency: MinIO object storage put/get/checksum/delete verified; product backup/restore engine remains.
+- ACME simulator: Pebble issued a certificate to lego for `demo.abarhost.test`; SAN/issuer/expiry checked (`pnpm test:e2e:acme`). Challenge reachability is bypassed; Traefik/API issuance remains.
 - Local storage persistence: XFS agent marker + container marker survived a real Lima VM reboot; quota enforcement remained active.
 
 ## Not yet implemented (do not claim)

@@ -8,7 +8,7 @@ Local stack is split into independently runnable profiles so an 8 GB machine nev
 | --- | --- | --- |
 | `core` | macOS PostgreSQL/Redis, API, worker, web, admin, local agent (host Docker for basic container tests) | SaaS/API/UI development |
 | `storage` | Lima runtime VM, XFS project-quota dataset, Docker agent | Volume/quota E2E |
-| `dns` | CoreDNS (implemented), Traefik, Pebble ACME | Domain ownership verified via TXT; routing/TLS planned |
+| `dns` | CoreDNS, Traefik, Pebble ACME | TXT ownership and ACME simulator issuance verified; routing/TLS wiring planned |
 | `build` | `hosting-builder` Lima VM, BuildKit, local registry | Deployment/build tests (planned) |
 | `observability` | Prometheus (implemented), Grafana, Loki, Alloy | Control-plane scrape verified; workload metrics/logs planned |
 | `backup` | MinIO object store (dev credentials) | Put/get/checksum verified; backup engine planned |
@@ -50,6 +50,7 @@ Production equivalent: a real XFS filesystem mounted with `prjquota`, or the app
 | Pebble ACME | 14000 |
 | Mailpit | 8025/1025 |
 | MinIO (profile backup) | 9000/9001 |
+| Pebble ACME (profile acme) | 14000/15000 |
 | local registry | 5001 |
 | Prometheus (profile observability) | 9090 |
 | Grafana (planned) | 3300 |

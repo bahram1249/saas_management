@@ -58,6 +58,8 @@ pnpm infra:cache:verify
 pnpm infra:dns              # CoreDNS on 127.0.0.1:1053
 pnpm test:e2e:domains
 pnpm test:e2e:domains:ui
+pnpm infra:acme
+pnpm test:e2e:acme
 pnpm infra:observability
 pnpm test:e2e:observability
 
