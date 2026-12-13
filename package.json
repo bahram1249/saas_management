@@ -61,7 +61,8 @@
     "test:e2e:routing": "bash infrastructure/scripts/local/test-routing.sh",
     "test:e2e:routing:ui": "node infrastructure/scripts/verify-routing-ui.mjs",
     "test:e2e:observability:vm": "bash infrastructure/scripts/local/test-observability-vm.sh",
-    "test:e2e:observability:ui": "node infrastructure/scripts/verify-observability-ui.mjs"
+    "test:e2e:observability:ui": "node infrastructure/scripts/verify-observability-ui.mjs",
+    "test:e2e:backups:ui": "node infrastructure/scripts/verify-backups-ui.mjs"
   },
   "devDependencies": {
     "concurrently": "9.2.1",

@@ -45,6 +45,13 @@ export function post(agent: Agent, path: string, body: unknown) {
     .send(body as object);
 }
 
+export function put(agent: Agent, path: string, body: unknown) {
+  return agent
+    .put(path)
+    .set('Origin', TEST_ORIGIN)
+    .send(body as object);
+}
+
 export function patch(agent: Agent, path: string, body: unknown) {
   return agent
     .patch(path)

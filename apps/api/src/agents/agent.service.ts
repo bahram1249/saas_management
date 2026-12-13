@@ -11,6 +11,7 @@ import { VariablesService } from '../variables/variables.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { DeploymentsService } from '../deployments/deployments.service';
 import { RoutingService } from '../routing/routing.service';
+import { BackupResultService } from '../backups/backup-result.service';
 
 const PROTOCOL_VERSION = 1;
 const HEARTBEAT_SECONDS = 15;
@@ -24,6 +25,7 @@ export class AgentService {
     private readonly notifications: NotificationsService,
     private readonly deployments: DeploymentsService,
     private readonly routing: RoutingService,
+    private readonly backupResults: BackupResultService,
   ) {}
 
   async enroll(dto: EnrollAgentDto) {
@@ -386,6 +388,25 @@ export class AgentService {
         operation.payload,
         dto,
       );
+      if (operation.type === 'CREATE_BACKUP' && operation.targetId) {
+        await this.backupResults.markBackupResult(
+          operation.targetId,
+          dto.status === 'SUCCEEDED',
+          (dto.result ?? {}) as Record<string, unknown>,
+          dto.errorCode ?? undefined,
+          dto.errorMessage ?? undefined,
+        );
+      }
+      if (operation.type === 'RESTORE_BACKUP') {
+        const payload = (operation.payload ?? {}) as Record<string, unknown>;
+        if (typeof payload.restoreId === 'string') {
+          await this.backupResults.markRestoreResult(
+            payload.restoreId,
+            dto.status === 'SUCCEEDED',
+            dto.errorMessage ?? dto.errorCode ?? undefined,
+          );
+        }
+      }
     }
     return this.operationView(operation.id);
   }

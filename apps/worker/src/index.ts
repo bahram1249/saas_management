@@ -24,6 +24,12 @@ async function runAlertEvaluation(): Promise<Record<string, unknown>> {
   return callInternal('/api/internal/alerts/evaluate');
 }
 
+async function runBackupPolicies(): Promise<Record<string, unknown>> {
+  const due = await callInternal('/api/internal/backups/run-due');
+  const restores = await callInternal('/api/internal/backups/process-restores');
+  return { due, restores };
+}
+
 async function runCertificateRenewal(): Promise<Record<string, unknown>> {
   const token = process.env.INTERNAL_JOBS_TOKEN;
   if (!token) return { skipped: true, reason: 'INTERNAL_JOBS_TOKEN is not configured' };
@@ -74,6 +80,11 @@ async function main(): Promise<void> {
         log('info', 'alert evaluation completed', { jobId: job.id, ...result });
         return result;
       }
+      if (job.name === 'backup-policies') {
+        const result = await runBackupPolicies();
+        log('info', 'backup policies processed', { jobId: job.id, ...result });
+        return result;
+      }
       throw new Error(`Unknown maintenance job: ${job.name}`);
     },
     { connection, concurrency: 1 },
@@ -115,9 +126,20 @@ async function main(): Promise<void> {
     );
   }
 
+  const ONE_HOUR_MS = 60 * 60 * 1000;
+  async function enqueueBackups(): Promise<void> {
+    const bucket = Math.floor(Date.now() / ONE_HOUR_MS);
+    await queue.add(
+      'backup-policies',
+      {},
+      { jobId: `backup-policies-${bucket}`, removeOnComplete: 50, removeOnFail: 50 },
+    );
+  }
+
   await enqueueCleanup();
   await enqueueRenewal();
   await enqueueAlerts();
+  await enqueueBackups();
   const timer = setInterval(() => {
     void enqueueCleanup().catch((error: unknown) =>
       log('error', 'failed to enqueue cleanup', {
@@ -139,6 +161,14 @@ async function main(): Promise<void> {
     );
   }, FIVE_MINUTES_MS);
 
+  const backupTimer = setInterval(() => {
+    void enqueueBackups().catch((error: unknown) =>
+      log('error', 'failed to enqueue backup policies', {
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
+  }, ONE_HOUR_MS);
+
   log('info', 'worker started', {
     queue: QUEUE_NAME,
     redis: redisUrl.replace(/\/\/.*@/, '//***@'),
@@ -148,6 +178,7 @@ async function main(): Promise<void> {
     log('info', 'worker shutting down', { signal });
     clearInterval(timer);
     clearInterval(alertTimer);
+    clearInterval(backupTimer);
     await worker.close();
     await queue.close();
     await connection.quit();

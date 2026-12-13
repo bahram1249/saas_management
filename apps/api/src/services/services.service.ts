@@ -313,7 +313,7 @@ export class ServicesService {
               workspaceId: actor.workspaceId,
               serviceId: service.id,
               serverId: reservedServerId,
-              name: 'data',
+              name: `data-${service.id.slice(-8)}`,
               sizeMb: options.volume.sizeMb,
               mountPath: options.volume.mountPath,
               status: 'CREATING',

@@ -102,6 +102,7 @@ import { useI18n } from '@abarhost/localization/react';
 import { browserApi } from '@/lib/client-api';
 import { errorText } from '@/lib/errors';
 import { ServiceObservability } from './service-observability';
+import { ServiceBackups } from './service-backups';
 
 type VariableScope = 'PROJECT' | 'ENVIRONMENT' | 'SERVICE';
 
@@ -1217,6 +1218,14 @@ export function ServiceDetailView({
         projectId={projectId}
         workspaceId={workspaceId}
         canManage={canManage}
+      />
+
+      <ServiceBackups
+        serviceId={service.id}
+        projectId={projectId}
+        workspaceId={workspaceId}
+        canManage={canManage}
+        canAdminister={canAdminister}
       />
 
       <Dialog

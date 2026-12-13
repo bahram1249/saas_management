@@ -11,6 +11,7 @@ import { AuditModule } from '../audit/audit.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { DeploymentsModule } from '../deployments/deployments.module';
 import { RoutingModule } from '../routing/routing.module';
+import { BackupStorageModule } from '../backups/backup-storage.module';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { RoutingModule } from '../routing/routing.module';
     NotificationsModule,
     DeploymentsModule,
     RoutingModule,
+    BackupStorageModule,
   ],
   controllers: [AgentEnrollmentController, AgentGatewayController],
   providers: [

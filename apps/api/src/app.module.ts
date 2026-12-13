@@ -18,6 +18,7 @@ import { ServicesModule } from './services/services.module';
 import { VariablesModule } from './variables/variables.module';
 import { VolumesModule } from './volumes/volumes.module';
 import { DomainsModule } from './domains/domains.module';
+import { BackupsModule } from './backups/backups.module';
 import { RoutingModule } from './routing/routing.module';
 import { ObservabilityModule } from './observability/observability.module';
 import { BillingModule } from './billing/billing.module';
@@ -56,6 +57,7 @@ import { CsrfGuard } from './common/csrf.guard';
     VariablesModule,
     VolumesModule,
     DomainsModule,
+    BackupsModule,
     RoutingModule,
     ObservabilityModule,
     BillingModule,

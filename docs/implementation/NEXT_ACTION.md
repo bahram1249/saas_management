@@ -1,12 +1,12 @@
 # Next Action
 
-Current phase: **11 — Backup and Restore (IN_PROGRESS)**
-Next task: **Backup policies, adapters, restore and retention**
+Current phase: **12 — Shared Managed Services (IN_PROGRESS)**
+Next task: **Managed instances, allocations, isolation and pricing**
 
 ## Concrete next steps
 
-1. Phase 11: backup policies/adapters, encryption, restore pipeline, retention, UI and restore drills.
-2. Phase 12: shared managed services (SQL Server, object storage allocations, quotas, suspension, migration, cost allocation).
+1. Phase 12: shared managed services (SQL Server, object storage allocations, quotas, suspension, migration, cost allocation).
+2. Phase 13: plans/entitlements, invoices, manual payments, renewal/grace, upgrades/refunds, billing UI and reconciliation.
 3. Phase 11: backup policies/adapters, encryption, restore pipeline, retention, UI and restore drills.
 4. Phase 12: shared managed services (SQL Server, object storage allocations, quotas, suspension, migration, cost allocation).
 5. Phase 13: plans/entitlements, invoices, manual payments, renewal/grace, upgrades/refunds, billing UI and reconciliation.

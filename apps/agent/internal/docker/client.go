@@ -4,6 +4,7 @@
 package docker
 
 import (
+	"archive/tar"
 	"bufio"
 	"bytes"
 	"context"
@@ -255,6 +256,7 @@ type ContainerSpec struct {
 	Labels       map[string]string
 	Env          []string
 	Mounts       []Mount
+	CapAdd       []string
 }
 
 type ContainerState struct {
@@ -327,6 +329,7 @@ func (c *Client) EnsureContainer(ctx context.Context, spec ContainerSpec) (strin
 			"NanoCpus":       int64(spec.CPUMillis) * 1_000_000,
 			"PidsLimit":      int64(spec.PidsLimit),
 			"CapDrop":        []string{"ALL"},
+			"CapAdd":         spec.CapAdd,
 			"SecurityOpt":    []string{"no-new-privileges"},
 			"Privileged":     false,
 			"NetworkMode":    networkMode,
@@ -793,4 +796,120 @@ func (c *Client) Exec(ctx context.Context, containerID, command string) (ExecRes
 	}
 	_ = c.do(ctx, http.MethodGet, "/exec/"+created.ID+"/json", nil, &inspected)
 	return ExecResult{Output: strings.TrimRight(output.String(), "\n"), ExitCode: inspected.ExitCode}, nil
+}
+
+// ExecCapture runs a command and returns separate stdout/stderr bytes. It is
+// used for database dumps where the output must not be line-normalized.
+func (c *Client) ExecCapture(ctx context.Context, containerID, command string, maxBytes int64) ([]byte, string, int, error) {
+	if maxBytes <= 0 {
+		maxBytes = 256 << 20
+	}
+	var created struct {
+		ID string `json:"Id"`
+	}
+	if err := c.do(ctx, http.MethodPost, "/containers/"+containerID+"/exec", map[string]any{
+		"AttachStdout": true,
+		"AttachStderr": true,
+		"Tty":          false,
+		"Cmd":          []string{"/bin/sh", "-c", command},
+	}, &created); err != nil {
+		return nil, "", 0, err
+	}
+	if created.ID == "" {
+		return nil, "", 0, errors.New("docker did not return an exec id")
+	}
+	request, err := c.request(ctx, http.MethodPost, "/exec/"+created.ID+"/start", map[string]any{
+		"Detach": false,
+		"Tty":    false,
+	})
+	if err != nil {
+		return nil, "", 0, err
+	}
+	request.Header.Set("Content-Type", "application/json")
+	response, err := c.http.Do(request)
+	if err != nil {
+		return nil, "", 0, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode >= 400 {
+		return nil, "", 0, apiError(response)
+	}
+	data, err := io.ReadAll(io.LimitReader(response.Body, maxBytes+1))
+	if err != nil {
+		return nil, "", 0, err
+	}
+	if int64(len(data)) > maxBytes {
+		return nil, "", 0, errors.New("backup output exceeded the size limit")
+	}
+	stdout, stderr := splitLogStream(data)
+	var inspected struct {
+		ExitCode int `json:"ExitCode"`
+	}
+	_ = c.do(ctx, http.MethodGet, "/exec/"+created.ID+"/json", nil, &inspected)
+	return stdout, string(stderr), inspected.ExitCode, nil
+}
+
+func splitLogStream(data []byte) ([]byte, []byte) {
+	var stdout, stderr bytes.Buffer
+	offset := 0
+	for offset+8 <= len(data) {
+		streamType := data[offset]
+		size := int(data[offset+4])<<24 | int(data[offset+5])<<16 | int(data[offset+6])<<8 | int(data[offset+7])
+		if (streamType != 1 && streamType != 2) || size < 0 || offset+8+size > len(data) {
+			stdout.Write(data)
+			return stdout.Bytes(), stderr.Bytes()
+		}
+		if streamType == 2 {
+			stderr.Write(data[offset+8 : offset+8+size])
+		} else {
+			stdout.Write(data[offset+8 : offset+8+size])
+		}
+		offset += 8 + size
+	}
+	if offset < len(data) {
+		stdout.Write(data[offset:])
+	}
+	return stdout.Bytes(), stderr.Bytes()
+}
+
+// CopyToContainer writes a single file into a container directory using the
+// Docker archive endpoint.
+func (c *Client) CopyToContainer(ctx context.Context, containerID, directory, name string, content []byte) error {
+	var buffer bytes.Buffer
+	writer := tar.NewWriter(&buffer)
+	header := &tar.Header{
+		Name: name,
+		Mode: 0o644,
+		Size: int64(len(content)),
+	}
+	if err := writer.WriteHeader(header); err != nil {
+		return err
+	}
+	if _, err := writer.Write(content); err != nil {
+		return err
+	}
+	if err := writer.Close(); err != nil {
+		return err
+	}
+	query := url.Values{}
+	query.Set("path", directory)
+	request, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodPut,
+		c.base+"/"+apiVersion+"/containers/"+containerID+"/archive?"+query.Encode(),
+		&buffer,
+	)
+	if err != nil {
+		return err
+	}
+	request.Header.Set("Content-Type", "application/x-tar")
+	response, err := c.http.Do(request)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	if response.StatusCode >= 400 {
+		return apiError(response)
+	}
+	return nil
 }

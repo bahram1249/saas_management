@@ -60,6 +60,13 @@ const EnvSchema = z.object({
   PROMETHEUS_URL: z.string().url().optional(),
   SMS_WEBHOOK_URL: z.string().url().optional(),
   SMS_WEBHOOK_TOKEN: z.string().optional(),
+  S3_ENDPOINT: z.string().url().default('http://localhost:9000'),
+  S3_PUBLIC_ENDPOINT: z.string().url().optional(),
+  S3_REGION: z.string().default('us-east-1'),
+  S3_BUCKET: z.string().default('abarhost-backups'),
+  S3_ACCESS_KEY: z.string().default('abarhost'),
+  S3_SECRET_KEY: z.string().default('abarhost_dev_minio_only'),
+  BACKUP_COST_IRR_PER_GB_MONTH: z.coerce.number().int().min(0).default(0),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

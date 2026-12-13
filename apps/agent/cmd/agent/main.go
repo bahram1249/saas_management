@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/abarhost/abarhost/apps/agent/internal/agentstate"
+	"github.com/abarhost/abarhost/apps/agent/internal/backup"
 	"github.com/abarhost/abarhost/apps/agent/internal/controlplane"
 	"github.com/abarhost/abarhost/apps/agent/internal/docker"
 	"github.com/abarhost/abarhost/apps/agent/internal/policy"
@@ -356,6 +357,10 @@ func execute(client *controlplane.Client, dockerClient *docker.Client, builderCl
 		fetchMetrics(ctx, client, dockerClient, operation)
 	case "EXEC_COMMAND":
 		execCommand(ctx, client, dockerClient, operation)
+	case "CREATE_BACKUP":
+		createBackup(ctx, client, dockerClient, operation)
+	case "RESTORE_BACKUP":
+		restoreBackup(ctx, client, dockerClient, operation)
 	case "CREATE_SERVICE":
 		createOrApplyService(ctx, client, dockerClient, operation, false)
 	case "APPLY_CONFIG":
@@ -686,6 +691,142 @@ func execCommand(ctx context.Context, client *controlplane.Client, dockerClient 
 	}, "", "")
 }
 
+func createBackup(ctx context.Context, client *controlplane.Client, dockerClient *docker.Client, operation *controlplane.Operation) {
+	key, err := backup.DecodeKey(stringValue(operation.Payload, "encryptionKey"))
+	if err != nil {
+		report(client, operation.ID, "FAILED", nil, "BACKUP_KEY_INVALID", err.Error())
+		return
+	}
+	strategy := stringValue(operation.Payload, "strategy")
+	var payload []byte
+	switch strategy {
+	case "NATIVE_LOGICAL":
+		target, err := containerTarget(ctx, client, operation)
+		if err != nil {
+			report(client, operation.ID, "FAILED", nil, "CONTAINER_NOT_FOUND", err.Error())
+			return
+		}
+		stdout, stderr, exitCode, err := dockerClient.ExecCapture(ctx, target, stringValue(operation.Payload, "command"), 256<<20)
+		if err != nil {
+			report(client, operation.ID, "FAILED", nil, "BACKUP_DUMP_FAILED", err.Error())
+			return
+		}
+		if exitCode != 0 {
+			report(client, operation.ID, "FAILED", nil, "BACKUP_DUMP_FAILED", strings.TrimSpace(stderr))
+			return
+		}
+		compressed, err := backup.Gzip(stdout)
+		if err != nil {
+			report(client, operation.ID, "FAILED", nil, "BACKUP_COMPRESS_FAILED", err.Error())
+			return
+		}
+		payload = compressed
+	case "VOLUME_SNAPSHOT":
+		volumePath := stringValue(operation.Payload, "volumePath")
+		if volumePath == "" {
+			report(client, operation.ID, "FAILED", nil, "BACKUP_VOLUME_MISSING", "Backup volume path is missing")
+			return
+		}
+		archive, err := backup.TarGz(volumePath)
+		if err != nil {
+			report(client, operation.ID, "FAILED", nil, "BACKUP_ARCHIVE_FAILED", err.Error())
+			return
+		}
+		payload = archive
+	default:
+		report(client, operation.ID, "FAILED", nil, "BACKUP_STRATEGY_UNSUPPORTED", "Unsupported backup strategy")
+		return
+	}
+	encrypted, err := backup.Encrypt(payload, key)
+	if err != nil {
+		report(client, operation.ID, "FAILED", nil, "BACKUP_ENCRYPT_FAILED", err.Error())
+		return
+	}
+	if len(encrypted) > 256<<20 {
+		report(client, operation.ID, "FAILED", nil, "BACKUP_TOO_LARGE", "Backup exceeds the 256 MiB limit")
+		return
+	}
+	checksum := backup.Checksum(encrypted)
+	if err := backup.Upload(ctx, stringValue(operation.Payload, "uploadUrl"), encrypted); err != nil {
+		report(client, operation.ID, "FAILED", nil, "BACKUP_UPLOAD_FAILED", err.Error())
+		return
+	}
+	report(client, operation.ID, "SUCCEEDED", map[string]any{
+		"sizeBytes": len(encrypted),
+		"checksum":  checksum,
+		"strategy":  strategy,
+	}, "", "")
+}
+
+func restoreBackup(ctx context.Context, client *controlplane.Client, dockerClient *docker.Client, operation *controlplane.Operation) {
+	key, err := backup.DecodeKey(stringValue(operation.Payload, "encryptionKey"))
+	if err != nil {
+		report(client, operation.ID, "FAILED", nil, "BACKUP_KEY_INVALID", err.Error())
+		return
+	}
+	encrypted, err := backup.Download(ctx, stringValue(operation.Payload, "downloadUrl"), 512<<20)
+	if err != nil {
+		report(client, operation.ID, "FAILED", nil, "BACKUP_DOWNLOAD_FAILED", err.Error())
+		return
+	}
+	expected := stringValue(operation.Payload, "checksum")
+	if expected != "" && backup.Checksum(encrypted) != expected {
+		report(client, operation.ID, "FAILED", nil, "BACKUP_CHECKSUM_MISMATCH", "Downloaded backup checksum does not match")
+		return
+	}
+	payload, err := backup.Decrypt(encrypted, key)
+	if err != nil {
+		report(client, operation.ID, "FAILED", nil, "BACKUP_DECRYPT_FAILED", err.Error())
+		return
+	}
+	strategy := stringValue(operation.Payload, "strategy")
+	switch strategy {
+	case "NATIVE_LOGICAL":
+		sql, err := backup.Gunzip(payload)
+		if err != nil {
+			report(client, operation.ID, "FAILED", nil, "BACKUP_DECOMPRESS_FAILED", err.Error())
+			return
+		}
+		target, err := containerTarget(ctx, client, operation)
+		if err != nil {
+			report(client, operation.ID, "FAILED", nil, "CONTAINER_NOT_FOUND", err.Error())
+			return
+		}
+		name := fmt.Sprintf("abarhost-restore-%d.sql", time.Now().UnixNano())
+		if err := dockerClient.CopyToContainer(ctx, target, "/tmp", name, sql); err != nil {
+			report(client, operation.ID, "FAILED", nil, "BACKUP_COPY_FAILED", err.Error())
+			return
+		}
+		command := fmt.Sprintf(`psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /tmp/%s; status=$?; rm -f /tmp/%s; exit $status`, name, name)
+		_, stderr, exitCode, err := dockerClient.ExecCapture(ctx, target, command, 64<<20)
+		if err != nil {
+			report(client, operation.ID, "FAILED", nil, "BACKUP_RESTORE_FAILED", err.Error())
+			return
+		}
+		if exitCode != 0 {
+			report(client, operation.ID, "FAILED", nil, "BACKUP_RESTORE_FAILED", strings.TrimSpace(stderr))
+			return
+		}
+	case "VOLUME_SNAPSHOT":
+		volumePath := stringValue(operation.Payload, "volumePath")
+		if volumePath == "" {
+			report(client, operation.ID, "FAILED", nil, "BACKUP_VOLUME_MISSING", "Restore volume path is missing")
+			return
+		}
+		if err := backup.ExtractTarGz(payload, volumePath); err != nil {
+			report(client, operation.ID, "FAILED", nil, "BACKUP_RESTORE_FAILED", err.Error())
+			return
+		}
+	default:
+		report(client, operation.ID, "FAILED", nil, "BACKUP_STRATEGY_UNSUPPORTED", "Unsupported restore strategy")
+		return
+	}
+	report(client, operation.ID, "SUCCEEDED", map[string]any{
+		"restoreId": stringValue(operation.Payload, "restoreId"),
+		"strategy":  strategy,
+	}, "", "")
+}
+
 func createVolume(ctx context.Context, client *controlplane.Client, volumes *storage.Manager, operation *controlplane.Operation) {
 	workspaceID := stringValue(operation.Payload, "workspaceId")
 	volumeID := stringValue(operation.Payload, "volumeId")
@@ -904,6 +1045,9 @@ func createOrApplyService(ctx context.Context, client *controlplane.Client, dock
 		},
 		Env:    env,
 		Mounts: mounts,
+		// Images that drop privileges from their entrypoint need the standard
+		// Docker capabilities; everything else stays dropped.
+		CapAdd: []string{"CHOWN", "SETUID", "SETGID", "DAC_OVERRIDE", "FOWNER"},
 	}
 	containerID, err := dockerClient.EnsureContainer(ctx, spec)
 	if err != nil {

@@ -115,6 +115,7 @@ model Workspace {
   invoices         Invoice[]
   payments         Payment[]
   backups          Backup[]
+  backupPolicies   BackupPolicy[]
   notifications    Notification[]
   operations       Operation[]
   managedAllocations ManagedAllocation[]
@@ -267,6 +268,7 @@ model Service {
   volumes        Volume[]
   domains        Domain[]
   backups        Backup[]
+  backupPolicy   BackupPolicy?
   managedAllocations ManagedAllocation[]
   logs           ServiceLog[]
   metrics        ServiceMetric[]
@@ -809,13 +811,58 @@ model Backup {
   sizeBytes   BigInt?
   storageKey  String?
   checksum    String?
+  encryptionKeyEncrypted String?
+  errorCode   String?
+  errorMessage String?
+  restoreCount Int           @default(0)
+  requestedByUserId String?
   startedAt   DateTime?
   completedAt DateTime?
-  errorCode   String?
   createdAt   DateTime       @default(now())
+
+  policy      BackupPolicy?  @relation(fields: [policyId], references: [id], onDelete: SetNull)
+  policyId    String?
+  restores    BackupRestore[]
 
   @@index([workspaceId, createdAt])
   @@index([serviceId, createdAt])
+}
+
+model BackupPolicy {
+  id            String    @id @default(cuid())
+  workspaceId   String
+  workspace     Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  serviceId     String    @unique
+  service       Service   @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  enabled       Boolean   @default(true)
+  intervalHours Int       @default(24)
+  retentionDays Int       @default(14)
+  maxBackups    Int       @default(10)
+  lastRunAt     DateTime?
+  nextRunAt     DateTime?
+  createdById   String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  backups       Backup[]
+
+  @@index([workspaceId])
+  @@index([nextRunAt])
+}
+
+model BackupRestore {
+  id              String        @id @default(cuid())
+  backupId        String
+  backup          Backup        @relation(fields: [backupId], references: [id], onDelete: Cascade)
+  workspaceId     String
+  targetServiceId String
+  status          BackupStatus  @default(PENDING)
+  errorMessage    String?
+  startedAt       DateTime?
+  completedAt     DateTime?
+  createdAt       DateTime      @default(now())
+
+  @@index([backupId])
+  @@index([workspaceId, createdAt])
 }
 
 enum NotificationType {
