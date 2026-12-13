@@ -38,6 +38,7 @@ Status taxonomy (never collapse into a single "done"):
 | SEC-00 | Baseline security suite | `pnpm test:e2e:security` | macOS API + PostgreSQL + Go | LOCAL_E2E_PASSED | API/agent tests, headers, CORS, CSRF, 401 boundaries, metrics PII scan |
 | OBS-00 | Control-plane Prometheus scrape | `pnpm test:e2e:observability` | macOS API + Prometheus container | LOCAL_E2E_PASSED | `/api/metrics`, target up, HTTP counter scraped, no tenant labels |
 | NET-03 | ACME issuance (simulator) | `pnpm test:e2e:acme` | Pebble + lego containers | SIMULATOR_E2E_PASSED | cert issued for `demo.abarhost.test`, Pebble issuer/SAN/expiry checked; challenge validity bypassed |
+| NET-01 | Private environment network + container DNS | real agent/Docker | `hosting-runtime` | LOCAL_E2E_PASSED | Redis resolved `abarhost-svc-<postgres>` via Docker DNS |
 | NET-02 | Domain ownership TXT verification | `pnpm test:e2e:domains` | macOS + CoreDNS container + real DNS resolver | LOCAL_E2E_PASSED | API claim → CoreDNS TXT → VERIFIED → idempotent re-verify → delete |
 | UI-06 | Guided domain UI | `pnpm test:e2e:domains:ui` | Chrome + CoreDNS + API | LOCAL_E2E_PASSED | create claim, copy TXT, verify, status update; screenshot `28-domain-verified.png` |
 | MAIL-01 | Mailpit delivery + Persian templates | `pnpm test:e2e:notifications` | macOS + Mailpit container | LOCAL_E2E_PASSED | password-reset email delivered; RTL HTML + LTR link asserted |
@@ -54,7 +55,6 @@ Status taxonomy (never collapse into a single "done"):
 | ID | Scope | Local environment | External requirement |
 | --- | --- | --- | --- |
 | STO-06 | volume orphan cleanup/reconciliation | Lima XFS | — |
-| NET-01 | CoreDNS `.test` resolution | CoreDNS | — |
 | NET-04 | Traefik ACME issuance/renewal/replacement | Pebble + Traefik | public CA pending |
 | BUILD-01 | Dockerfile/Nest/Next builds, registry, rollback | hosting-builder | AMD64 native build separate |
 | OBS-01 | Workload metrics/logs isolation (Loki/Alloy/cAdvisor) | observability profile | — |
