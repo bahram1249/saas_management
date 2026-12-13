@@ -2,18 +2,23 @@
 
 import {
   ArrowRight,
+  ArrowUp,
   CheckCircle2,
+  FileText,
+  Folder,
+  Globe2,
   KeyRound,
   Layers,
   Maximize2,
-  Globe2,
   Play,
   Plus,
   RefreshCw,
   RotateCw,
+  Save,
   Settings2,
   Square,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -33,6 +38,20 @@ type Domain = {
     expiresAt: string | null;
     lastError: string | null;
   } | null;
+};
+
+type VolumeFile = {
+  name: string;
+  isDir: boolean;
+  size: number;
+  modified: string;
+};
+
+type VolumeFileOperation = {
+  id: string;
+  status: string;
+  result?: { entries?: VolumeFile[]; contentBase64?: string; size?: number } | null;
+  errorMessage?: string | null;
 };
 
 type Volume = {
@@ -65,7 +84,7 @@ import {
   StatusPill,
   toast,
 } from '@abarhost/ui';
-import { formatRelativeTime } from '@abarhost/localization';
+import { formatBytes, formatRelativeTime } from '@abarhost/localization';
 import { useI18n } from '@abarhost/localization/react';
 import { browserApi } from '@/lib/client-api';
 import { errorText } from '@/lib/errors';
@@ -131,6 +150,15 @@ export function ServiceDetailView({
   const [savingDomain, setSavingDomain] = useState(false);
   const [domainActionId, setDomainActionId] = useState<string | null>(null);
   const [deleteDomainTarget, setDeleteDomainTarget] = useState<Domain | null>(null);
+  const [fileVolume, setFileVolume] = useState<Volume | null>(null);
+  const [filePath, setFilePath] = useState('');
+  const [fileEntries, setFileEntries] = useState<VolumeFile[]>([]);
+  const [fileLoading, setFileLoading] = useState(false);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [selectedFile, setSelectedFile] = useState<string | null>(null);
+  const [fileContent, setFileContent] = useState('');
+  const [fileSaving, setFileSaving] = useState(false);
+  const [confirmDeleteFile, setConfirmDeleteFile] = useState(false);
   const [resizeVolumeTarget, setResizeVolumeTarget] = useState<Volume | null>(null);
   const [resizeSize, setResizeSize] = useState('');
   const [resizing, setResizing] = useState(false);
@@ -339,6 +367,148 @@ export function ServiceDetailView({
       setDomainError(errorText(locale, error));
     } finally {
       setDomainActionId(null);
+    }
+  }
+
+  function fileUrl(volumeId: string, suffix: string) {
+    return `/workspaces/${workspaceId}/volumes/${volumeId}/files${suffix}`;
+  }
+
+  async function waitFileOperation(volumeId: string, operationId: string) {
+    for (let attempt = 0; attempt < 30; attempt += 1) {
+      const operation = await browserApi.get<VolumeFileOperation>(
+        fileUrl(volumeId, `/operations/${operationId}`),
+      );
+      if (operation.status === 'SUCCEEDED') return operation;
+      if (operation.status === 'FAILED') {
+        throw new Error(operation.errorMessage || t('serviceDetail.fileOperationFailed'));
+      }
+      await new Promise((resolve) => window.setTimeout(resolve, 600));
+    }
+    throw new Error(t('serviceDetail.fileOperationTimeout'));
+  }
+
+  async function loadVolumeFiles(volume: Volume, path: string) {
+    setFileLoading(true);
+    setFileError(null);
+    setSelectedFile(null);
+    setFileContent('');
+    try {
+      const operation = await browserApi.get<VolumeFileOperation>(
+        fileUrl(volume.id, `?path=${encodeURIComponent(path)}`),
+      );
+      const done = await waitFileOperation(volume.id, operation.id);
+      setFileEntries(done.result?.entries ?? []);
+      setFilePath(path);
+    } catch (error) {
+      setFileError(error instanceof Error ? error.message : t('serviceDetail.fileOperationFailed'));
+    } finally {
+      setFileLoading(false);
+    }
+  }
+
+  function openFileBrowser(volume: Volume) {
+    setFileVolume(volume);
+    setFileEntries([]);
+    setFilePath('');
+    void loadVolumeFiles(volume, '');
+  }
+
+  async function openVolumeFile(volume: Volume, entry: VolumeFile) {
+    if (entry.isDir) {
+      await loadVolumeFiles(volume, filePath ? `${filePath}/${entry.name}` : entry.name);
+      return;
+    }
+    setFileLoading(true);
+    setFileError(null);
+    try {
+      const path = filePath ? `${filePath}/${entry.name}` : entry.name;
+      const operation = await browserApi.get<VolumeFileOperation>(
+        fileUrl(volume.id, `/download?path=${encodeURIComponent(path)}`),
+      );
+      const done = await waitFileOperation(volume.id, operation.id);
+      const bytes = Uint8Array.from(atob(done.result?.contentBase64 ?? ''), (char) =>
+        char.charCodeAt(0),
+      );
+      if (bytes.includes(0)) {
+        throw new Error(t('serviceDetail.fileBinary'));
+      }
+      setSelectedFile(path);
+      setFileContent(new TextDecoder().decode(bytes));
+      setConfirmDeleteFile(false);
+    } catch (error) {
+      setFileError(error instanceof Error ? error.message : t('serviceDetail.fileOperationFailed'));
+    } finally {
+      setFileLoading(false);
+    }
+  }
+
+  async function saveVolumeFile() {
+    if (!fileVolume || !selectedFile) return;
+    setFileSaving(true);
+    setFileError(null);
+    try {
+      const bytes = new TextEncoder().encode(fileContent);
+      const base64 = btoa(String.fromCharCode(...bytes));
+      const operation = await browserApi.post<VolumeFileOperation>(fileUrl(fileVolume.id, ''), {
+        path: selectedFile,
+        contentBase64: base64,
+      });
+      await waitFileOperation(fileVolume.id, operation.id);
+      toast.success(t('serviceDetail.fileSaved'));
+      await loadVolumeFiles(fileVolume, filePath);
+    } catch (error) {
+      setFileError(error instanceof Error ? error.message : t('serviceDetail.fileOperationFailed'));
+    } finally {
+      setFileSaving(false);
+    }
+  }
+
+  async function deleteVolumeFile() {
+    if (!fileVolume || !selectedFile) return;
+    setFileSaving(true);
+    setFileError(null);
+    try {
+      const operation = await browserApi.delete<VolumeFileOperation>(
+        fileUrl(fileVolume.id, `?path=${encodeURIComponent(selectedFile)}`),
+      );
+      await waitFileOperation(fileVolume.id, operation.id);
+      toast.success(t('serviceDetail.fileDeleted'));
+      setConfirmDeleteFile(false);
+      await loadVolumeFiles(fileVolume, filePath);
+    } catch (error) {
+      setFileError(error instanceof Error ? error.message : t('serviceDetail.fileOperationFailed'));
+    } finally {
+      setFileSaving(false);
+    }
+  }
+
+  async function uploadVolumeFile(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !fileVolume) return;
+    if (file.size > 1024 * 1024) {
+      setFileError(t('serviceDetail.fileTooLarge'));
+      return;
+    }
+    setFileSaving(true);
+    setFileError(null);
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let binary = '';
+      for (const byte of bytes) binary += String.fromCharCode(byte);
+      const path = filePath ? `${filePath}/${file.name}` : file.name;
+      const operation = await browserApi.post<VolumeFileOperation>(fileUrl(fileVolume.id, ''), {
+        path,
+        contentBase64: btoa(binary),
+      });
+      await waitFileOperation(fileVolume.id, operation.id);
+      toast.success(t('serviceDetail.fileUploaded'));
+      await loadVolumeFiles(fileVolume, filePath);
+    } catch (error) {
+      setFileError(error instanceof Error ? error.message : t('serviceDetail.fileOperationFailed'));
+    } finally {
+      setFileSaving(false);
     }
   }
 
@@ -675,6 +845,12 @@ export function ServiceDetailView({
                   </div>
                   {canManage ? (
                     <div className="flex flex-wrap gap-1">
+                      {volume.status === 'READY' ? (
+                        <Button size="sm" variant="ghost" onClick={() => openFileBrowser(volume)}>
+                          <Folder />
+                          {t('serviceDetail.browseFiles')}
+                        </Button>
+                      ) : null}
                       {volume.serviceId ? (
                         <Button
                           size="sm"
@@ -980,6 +1156,138 @@ export function ServiceDetailView({
             </FormField>
           </div>
         </form>
+      </Dialog>
+
+      <Dialog
+        open={fileVolume !== null}
+        onClose={() => setFileVolume(null)}
+        title={`${t('serviceDetail.filesTitle')}${fileVolume ? ` · ${fileVolume.name}` : ''}`}
+        description={`/${filePath}`}
+        closeLabel={t('common.close')}
+        size="lg"
+        footer={
+          <Button variant="ghost" onClick={() => setFileVolume(null)}>
+            {t('common.close')}
+          </Button>
+        }
+      >
+        <div className="space-y-4">
+          {fileError ? <Alert variant="danger">{fileError}</Alert> : null}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={!filePath || fileLoading}
+              onClick={() => {
+                if (!fileVolume) return;
+                const parent = filePath.split('/').slice(0, -1).join('/');
+                void loadVolumeFiles(fileVolume, parent);
+              }}
+            >
+              <ArrowUp />
+              {t('serviceDetail.fileUp')}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={fileLoading}
+              onClick={() => fileVolume && void loadVolumeFiles(fileVolume, filePath)}
+            >
+              <RefreshCw />
+              {t('common.refresh')}
+            </Button>
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-2 text-xs font-medium text-ink-soft hover:bg-surface-muted">
+              <Upload className="size-4" />
+              {t('serviceDetail.fileUpload')}
+              <input type="file" className="sr-only" onChange={uploadVolumeFile} />
+            </label>
+          </div>
+
+          {fileLoading ? (
+            <p className="py-4 text-sm text-ink-muted">{t('common.loading')}</p>
+          ) : fileEntries.length === 0 ? (
+            <p className="py-4 text-sm text-ink-muted">{t('serviceDetail.filesEmpty')}</p>
+          ) : (
+            <div className="max-h-64 divide-y divide-line overflow-auto rounded-lg border border-line">
+              {fileEntries.map((entry) => {
+                const entryPath = filePath ? `${filePath}/${entry.name}` : entry.name;
+                return (
+                  <button
+                    key={entry.name}
+                    type="button"
+                    className={`flex w-full items-center gap-3 px-3 py-2 text-start text-sm hover:bg-surface-muted ${
+                      selectedFile === entryPath ? 'bg-accent-soft' : ''
+                    }`}
+                    onClick={() => fileVolume && void openVolumeFile(fileVolume, entry)}
+                  >
+                    {entry.isDir ? (
+                      <Folder className="size-4 shrink-0 text-accent" />
+                    ) : (
+                      <FileText className="size-4 shrink-0 text-ink-faint" />
+                    )}
+                    <bdi dir="ltr" className="min-w-0 flex-1 truncate font-mono text-xs">
+                      {entry.name}
+                    </bdi>
+                    <span className="shrink-0 text-[11px] text-ink-muted">
+                      {entry.isDir
+                        ? t('serviceDetail.fileFolder')
+                        : formatBytes(entry.size, locale)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {selectedFile ? (
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <bdi dir="ltr" className="font-mono text-xs text-ink-soft">
+                  /{selectedFile}
+                </bdi>
+                <div className="flex gap-2">
+                  {confirmDeleteFile ? (
+                    <>
+                      <Button size="sm" variant="ghost" onClick={() => setConfirmDeleteFile(false)}>
+                        {t('common.cancel')}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        loading={fileSaving}
+                        onClick={() => void deleteVolumeFile()}
+                      >
+                        {t('serviceDetail.fileConfirmDelete')}
+                      </Button>
+                    </>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-danger hover:bg-danger-soft"
+                      disabled={fileSaving}
+                      onClick={() => setConfirmDeleteFile(true)}
+                    >
+                      <Trash2 />
+                      {t('common.delete')}
+                    </Button>
+                  )}
+                  <Button size="sm" loading={fileSaving} onClick={() => void saveVolumeFile()}>
+                    <Save />
+                    {t('common.save')}
+                  </Button>
+                </div>
+              </div>
+              <textarea
+                value={fileContent}
+                onChange={(event) => setFileContent(event.target.value)}
+                dir="ltr"
+                rows={12}
+                className="w-full rounded-lg border border-line bg-surface px-3 py-2 font-mono text-xs text-ink outline-none focus:border-accent"
+              />
+            </div>
+          ) : null}
+        </div>
       </Dialog>
 
       <Dialog

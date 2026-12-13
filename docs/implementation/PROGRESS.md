@@ -14,7 +14,7 @@ Counts are derived from task checklists in `docs/implementation/phases/`. Do not
 | 04 Infrastructure | COMPLETED | 12 | 12 | Real Go agent enrollment/heartbeat/probe/revoke; admin UI |
 | 05 Containers | COMPLETED | 9 | 10 | Real Docker lifecycle + limits + digest + failure/reconcile + UI; registry-credential scope deferred to 07 |
 | 06 Marketplace | IN_PROGRESS | 9 | 10 | Stateless + PostgreSQL credentials/volume sequencing verified; Node build config deferred to 09 |
-| 07 Storage/Config | IN_PROGRESS | 8 | 11 | Env + XFS/loopback quota + volume API/UI/resize + persistence + references/connection profiles verified; protected paths/file browser/orphan cleanup deferred |
+| 07 Storage/Config | IN_PROGRESS | 10 | 11 | Quota/resize/persistence, references, file browser, path safety and `.hostingignore` verified; deployment protected paths/orphan cleanup remain |
 | 08 Networking/SSL | IN_PROGRESS | 2 | 10 | DNS TXT + private env networks/DNS verified; Traefik/ACME pending |
 | 09 Deployment/CLI | NOT_STARTED | 0 | 10 | — |
 | 10 Observability | IN_PROGRESS | 0 | 10 | Control-plane Prometheus metrics/scrape verified; workload logs/metrics/UI pending |
@@ -27,7 +27,7 @@ Counts are derived from task checklists in `docs/implementation/phases/`. Do not
 | 17 Production Readiness | NOT_STARTED | 0 | 9 | — |
 | 18 Final Audit | NOT_STARTED | 0 | 7 | — |
 
-Overall: **85 / 194 tasks accepted** (43.8%). Percentages are task-count only.
+Overall: **87 / 194 tasks accepted** (44.8%). Percentages are task-count only.
 
 ## Verified in this session
 
@@ -55,6 +55,7 @@ Overall: **85 / 194 tasks accepted** (43.8%). Percentages are task-count only.
 - Stateful template E2E: PostgreSQL created an XFS volume first, waited for READY, generated/encrypted `POSTGRES_PASSWORD`, then ran a real container; `psql` returned `1`. Agent Docker API bumped to v1.44 and reuses local images.
 - References: service-to-service env references resolve with cycle detection; masked PostgreSQL/S3 connection profiles are exposed without secrets (45 API tests).
 - Private networks: per-environment Docker bridge network; Redis resolved the PostgreSQL container by name (`172.18.0.2`) on the real VM.
+- File browser: real PostgreSQL volume listed/read/uploaded/deleted through the UI; path traversal and symlink escapes rejected.
 - Local storage persistence: XFS agent marker + container marker survived a real Lima VM reboot; quota enforcement remained active.
 
 ## Not yet implemented (do not claim)

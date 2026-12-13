@@ -5,6 +5,7 @@ All notable changes to AbarHost. Format follows Keep a Changelog; versions follo
 ## [Unreleased]
 
 ### Added
+- Guided volume file browser: directory navigation, text read/edit/save, 1 MiB upload, delete confirmation, operation polling and error states; verified against the real PostgreSQL volume.
 - Volume file-operation backend: safe path/symlink resolution, list/read/write/delete, 1 MiB bounds, `.hostingignore` protection, base64 transfer and tenant-scoped operation results. UI file browser remains.
 - Per-environment private Docker networks with idempotent agent creation and container DNS; verified cross-service hostname resolution on the Linux VM.
 - Service reference variables with recursive resolution, cycle detection and tenant validation; masked PostgreSQL/S3 connection profiles that never return secret values.
