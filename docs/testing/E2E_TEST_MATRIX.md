@@ -21,6 +21,7 @@ Status taxonomy (never collapse into a single "done"):
 | API-02 | Infrastructure/agent protocol | `pnpm --filter @abarhost/api test` | macOS + real Go agent | LOCAL_INTEGRATION_PASSED | enrollment/heartbeat/probe/replay/revoke |
 | CONT-01 | Container lifecycle | `node infrastructure/scripts/verify-services.mjs` | macOS Docker Desktop + Go agent | LOCAL_E2E_PASSED | real nginx container, limits inspected |
 | CONT-02 | Env config/apply | `node infrastructure/scripts/verify-config-ui.mjs` | macOS Docker Desktop | LOCAL_E2E_PASSED | container env mutated and verified |
+| FILES-01 | Volume file operations/path safety | `pnpm --filter @abarhost/api test` + Go storage tests | macOS API + agent simulation | LOCAL_INTEGRATION_PASSED | traversal/symlink/`.hostingignore` rejection, base64 list/read/write op; UI pending |
 | VAR-01 | Service references + connection profiles | `pnpm --filter @abarhost/api test` | macOS API | LOCAL_INTEGRATION_PASSED | recursive reference, cycle rejection, tenant check, masked PostgreSQL profile |
 | TPL-02 | PostgreSQL template credentials + volume sequencing | API + real agent/Docker/XFS | `hosting-runtime` | LOCAL_E2E_PASSED | volume READY before container, generated SECRET, real `psql select 1` |
 | TPL-01 | Marketplace (Redis) | `node infrastructure/scripts/verify-marketplace.mjs` | macOS Docker Desktop | LOCAL_E2E_PASSED | real Redis container from template |

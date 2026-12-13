@@ -168,6 +168,57 @@ describe('Persistent volumes with quota backend', () => {
     );
     expect(config.body.volumes[0].destination).toBe('/data');
 
+    const unsafe = await owner
+      .get(`/api/workspaces/${workspaceId}/volumes/${volumeId}/files?path=../escape`)
+      .expect(400);
+    expect(unsafe.body.error.code).toBe('VALIDATION_FAILED');
+
+    const listRequest = await owner
+      .get(`/api/workspaces/${workspaceId}/volumes/${volumeId}/files`)
+      .expect(200);
+    const listOp = await request(httpServer as never)
+      .get('/api/agent/operations/next')
+      .set(signature(agentCredential))
+      .expect(200);
+    expect(listOp.body.type).toBe('LIST_VOLUME_FILES');
+    await request(httpServer as never)
+      .post(`/api/agent/operations/${listOp.body.id}/result`)
+      .set(signature(agentCredential))
+      .send({ status: 'SUCCEEDED', result: { entries: [{ name: 'notes.txt', isDir: false }] } })
+      .expect(200);
+    const listed = await owner
+      .get(
+        `/api/workspaces/${workspaceId}/volumes/${volumeId}/files/operations/${listRequest.body.id}`,
+      )
+      .expect(200);
+    expect(listed.body.result.entries[0].name).toBe('notes.txt');
+
+    const writeRequest = await post(
+      owner,
+      `/api/workspaces/${workspaceId}/volumes/${volumeId}/files`,
+      {
+        path: 'notes.txt',
+        contentBase64: Buffer.from('hello volume').toString('base64'),
+      },
+    ).expect(201);
+    const writeOp = await request(httpServer as never)
+      .get('/api/agent/operations/next')
+      .set(signature(agentCredential))
+      .expect(200);
+    expect(writeOp.body.type).toBe('WRITE_VOLUME_FILE');
+    expect(writeOp.body.payload.path).toBe('notes.txt');
+    await request(httpServer as never)
+      .post(`/api/agent/operations/${writeOp.body.id}/result`)
+      .set(signature(agentCredential))
+      .send({ status: 'SUCCEEDED', result: { ok: true, size: 12 } })
+      .expect(200);
+    const written = await owner
+      .get(
+        `/api/workspaces/${workspaceId}/volumes/${volumeId}/files/operations/${writeRequest.body.id}`,
+      )
+      .expect(200);
+    expect(written.body.status).toBe('SUCCEEDED');
+
     const attachedDelete = await del(
       owner,
       `/api/workspaces/${workspaceId}/volumes/${volumeId}`,

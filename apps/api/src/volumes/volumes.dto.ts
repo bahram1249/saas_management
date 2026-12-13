@@ -72,3 +72,14 @@ export class AttachVolumeDto {
 }
 
 export { validMount };
+
+export class WriteVolumeFileDto {
+  @Transform(trims)
+  @IsString()
+  @MaxLength(500)
+  path!: string;
+
+  @IsString()
+  @MaxLength(1_500_000)
+  contentBase64!: string;
+}

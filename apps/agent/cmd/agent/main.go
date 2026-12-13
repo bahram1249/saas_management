@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -315,6 +316,14 @@ func execute(client *controlplane.Client, dockerClient *docker.Client, volumes *
 		resizeVolume(ctx, client, volumes, operation)
 	case "DELETE_VOLUME":
 		deleteVolume(ctx, client, volumes, operation)
+	case "LIST_VOLUME_FILES":
+		listVolumeFiles(ctx, client, volumes, operation)
+	case "READ_VOLUME_FILE":
+		readVolumeFile(ctx, client, volumes, operation)
+	case "WRITE_VOLUME_FILE":
+		writeVolumeFile(ctx, client, volumes, operation)
+	case "DELETE_VOLUME_FILE":
+		deleteVolumeFile(ctx, client, volumes, operation)
 	case "CREATE_SERVICE":
 		createOrApplyService(ctx, client, dockerClient, operation, false)
 	case "APPLY_CONFIG":
@@ -380,6 +389,73 @@ func resizeVolume(ctx context.Context, client *controlplane.Client, volumes *sto
 		"sizeMb":       sizeMB,
 		"quotaBackend": volumes.Backend(),
 	}, "", "")
+}
+
+func fileErrorCode(err error) string {
+	switch {
+	case errors.Is(err, storage.ErrPathUnsafe):
+		return "PATH_UNSAFE"
+	case errors.Is(err, storage.ErrProtected):
+		return "PATH_PROTECTED"
+	case errors.Is(err, storage.ErrNotFound):
+		return "FILE_NOT_FOUND"
+	case errors.Is(err, storage.ErrTooLarge):
+		return "FILE_TOO_LARGE"
+	case errors.Is(err, storage.ErrIsDir):
+		return "PATH_IS_DIRECTORY"
+	default:
+		return "FILE_OPERATION_FAILED"
+	}
+}
+
+func listVolumeFiles(ctx context.Context, client *controlplane.Client, volumes *storage.Manager, operation *controlplane.Operation) {
+	workspaceID := stringValue(operation.Payload, "workspaceId")
+	volumeID := stringValue(operation.Payload, "volumeId")
+	files, err := volumes.ListFiles(workspaceID, volumeID, stringValue(operation.Payload, "path"))
+	if err != nil {
+		report(client, operation.ID, "FAILED", nil, fileErrorCode(err), err.Error())
+		return
+	}
+	report(client, operation.ID, "SUCCEEDED", map[string]any{"entries": files}, "", "")
+}
+
+func readVolumeFile(ctx context.Context, client *controlplane.Client, volumes *storage.Manager, operation *controlplane.Operation) {
+	workspaceID := stringValue(operation.Payload, "workspaceId")
+	volumeID := stringValue(operation.Payload, "volumeId")
+	data, err := volumes.ReadFile(workspaceID, volumeID, stringValue(operation.Payload, "path"))
+	if err != nil {
+		report(client, operation.ID, "FAILED", nil, fileErrorCode(err), err.Error())
+		return
+	}
+	report(client, operation.ID, "SUCCEEDED", map[string]any{
+		"contentBase64": base64.StdEncoding.EncodeToString(data),
+		"size":          len(data),
+	}, "", "")
+}
+
+func writeVolumeFile(ctx context.Context, client *controlplane.Client, volumes *storage.Manager, operation *controlplane.Operation) {
+	workspaceID := stringValue(operation.Payload, "workspaceId")
+	volumeID := stringValue(operation.Payload, "volumeId")
+	data, err := base64.StdEncoding.DecodeString(stringValue(operation.Payload, "contentBase64"))
+	if err != nil {
+		report(client, operation.ID, "FAILED", nil, "INVALID_CONTENT", "File content is not valid base64")
+		return
+	}
+	if err := volumes.WriteFile(workspaceID, volumeID, stringValue(operation.Payload, "path"), data); err != nil {
+		report(client, operation.ID, "FAILED", nil, fileErrorCode(err), err.Error())
+		return
+	}
+	report(client, operation.ID, "SUCCEEDED", map[string]any{"ok": true, "size": len(data)}, "", "")
+}
+
+func deleteVolumeFile(ctx context.Context, client *controlplane.Client, volumes *storage.Manager, operation *controlplane.Operation) {
+	workspaceID := stringValue(operation.Payload, "workspaceId")
+	volumeID := stringValue(operation.Payload, "volumeId")
+	if err := volumes.DeleteFile(workspaceID, volumeID, stringValue(operation.Payload, "path")); err != nil {
+		report(client, operation.ID, "FAILED", nil, fileErrorCode(err), err.Error())
+		return
+	}
+	report(client, operation.ID, "SUCCEEDED", map[string]any{"ok": true}, "", "")
 }
 
 func deleteVolume(ctx context.Context, client *controlplane.Client, volumes *storage.Manager, operation *controlplane.Operation) {

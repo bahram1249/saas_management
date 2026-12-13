@@ -5,7 +5,12 @@ import { AuditService } from '../audit/audit.service';
 import { AppException, ErrorCodes } from '../common/app-exception';
 import { randomToken } from '../common/security';
 import { validMount } from './volumes.dto';
-import type { AttachVolumeDto, CreateVolumeDto, ResizeVolumeDto } from './volumes.dto';
+import type {
+  AttachVolumeDto,
+  CreateVolumeDto,
+  ResizeVolumeDto,
+  WriteVolumeFileDto,
+} from './volumes.dto';
 
 interface Actor {
   userId: string;
@@ -339,6 +344,118 @@ export class VolumesService {
       await this.releaseDisk(server.id, extraMb);
       throw error;
     }
+  }
+
+  private validFilePath(value: string, allowEmpty: boolean): boolean {
+    if (value === '') return allowEmpty;
+    if (value.length > 500 || value.includes('\0') || value.startsWith('/')) return false;
+    return !value.split('/').some((segment) => segment === '..');
+  }
+
+  private async queueFileOperation(
+    actor: Actor,
+    volumeId: string,
+    type: 'LIST_VOLUME_FILES' | 'READ_VOLUME_FILE' | 'WRITE_VOLUME_FILE' | 'DELETE_VOLUME_FILE',
+    path: string,
+    extra: Record<string, unknown> = {},
+  ) {
+    const volume = await this.prisma.volume.findFirst({
+      where: { id: volumeId, workspaceId: actor.workspaceId },
+      select: { id: true, serverId: true, status: true, name: true },
+    });
+    if (!volume) throw new AppException(ErrorCodes.VOLUME_NOT_FOUND, 'Volume not found', 404);
+    if (!volume.serverId) {
+      throw new AppException(ErrorCodes.VOLUME_NOT_FOUND, 'Volume has no server', 409);
+    }
+    if (volume.status !== 'READY') {
+      throw new AppException(ErrorCodes.CONFLICT, 'Volume is not ready', 409);
+    }
+    const operation = await this.prisma.operation.create({
+      data: {
+        workspaceId: actor.workspaceId,
+        serverId: volume.serverId,
+        actorUserId: actor.userId,
+        type,
+        status: 'PENDING',
+        targetType: 'volume',
+        targetId: volume.id,
+        idempotencyKey: `volume-files:${volume.id}:${randomToken(12)}`,
+        correlationId: randomToken(12),
+        payload: {
+          volumeId: volume.id,
+          workspaceId: actor.workspaceId,
+          path,
+          ...extra,
+        } satisfies Prisma.InputJsonValue,
+      },
+      select: { id: true, type: true, status: true, createdAt: true },
+    });
+    await this.audit.record({
+      workspaceId: actor.workspaceId,
+      actorUserId: actor.userId,
+      action: 'volume.files_requested',
+      targetType: 'volume',
+      targetId: volume.id,
+      metadata: { operationId: operation.id, operationType: type, path },
+    });
+    return { ...operation, volumeId: volume.id };
+  }
+
+  async listFiles(actor: Actor, volumeId: string, path = '') {
+    if (!this.validFilePath(path, true)) {
+      throw new AppException(ErrorCodes.VALIDATION_FAILED, 'Unsafe file path', 400);
+    }
+    return this.queueFileOperation(actor, volumeId, 'LIST_VOLUME_FILES', path);
+  }
+
+  async readFile(actor: Actor, volumeId: string, path: string) {
+    if (!this.validFilePath(path, false)) {
+      throw new AppException(ErrorCodes.VALIDATION_FAILED, 'Unsafe file path', 400);
+    }
+    return this.queueFileOperation(actor, volumeId, 'READ_VOLUME_FILE', path);
+  }
+
+  async writeFile(actor: Actor, volumeId: string, dto: WriteVolumeFileDto) {
+    if (!this.validFilePath(dto.path, false)) {
+      throw new AppException(ErrorCodes.VALIDATION_FAILED, 'Unsafe file path', 400);
+    }
+    if (!/^[A-Za-z0-9+/]*={0,2}$/.test(dto.contentBase64)) {
+      throw new AppException(ErrorCodes.VALIDATION_FAILED, 'Content must be base64', 400);
+    }
+    return this.queueFileOperation(actor, volumeId, 'WRITE_VOLUME_FILE', dto.path, {
+      contentBase64: dto.contentBase64,
+    });
+  }
+
+  async deleteFile(actor: Actor, volumeId: string, path: string) {
+    if (!this.validFilePath(path, false)) {
+      throw new AppException(ErrorCodes.VALIDATION_FAILED, 'Unsafe file path', 400);
+    }
+    return this.queueFileOperation(actor, volumeId, 'DELETE_VOLUME_FILE', path);
+  }
+
+  async fileOperation(actor: Actor, volumeId: string, operationId: string) {
+    const volume = await this.prisma.volume.findFirst({
+      where: { id: volumeId, workspaceId: actor.workspaceId },
+      select: { id: true },
+    });
+    if (!volume) throw new AppException(ErrorCodes.VOLUME_NOT_FOUND, 'Volume not found', 404);
+    const operation = await this.prisma.operation.findFirst({
+      where: { id: operationId, targetType: 'volume', targetId: volumeId },
+      select: {
+        id: true,
+        type: true,
+        status: true,
+        result: true,
+        errorCode: true,
+        errorMessage: true,
+        createdAt: true,
+        finishedAt: true,
+      },
+    });
+    if (!operation)
+      throw new AppException(ErrorCodes.OPERATION_NOT_FOUND, 'Operation not found', 404);
+    return operation;
   }
 
   async remove(actor: Actor, volumeId: string) {

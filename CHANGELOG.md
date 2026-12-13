@@ -5,6 +5,7 @@ All notable changes to AbarHost. Format follows Keep a Changelog; versions follo
 ## [Unreleased]
 
 ### Added
+- Volume file-operation backend: safe path/symlink resolution, list/read/write/delete, 1 MiB bounds, `.hostingignore` protection, base64 transfer and tenant-scoped operation results. UI file browser remains.
 - Per-environment private Docker networks with idempotent agent creation and container DNS; verified cross-service hostname resolution on the Linux VM.
 - Service reference variables with recursive resolution, cycle detection and tenant validation; masked PostgreSQL/S3 connection profiles that never return secret values.
 - Stateful template provisioning: generated encrypted credentials shown once, XFS volume creation before container start, volume-ready operation gating, template startup commands, and non-root volume ownership handoff. Verified with a real PostgreSQL container and `psql` query on the Linux VM.

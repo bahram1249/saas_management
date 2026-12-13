@@ -72,13 +72,14 @@ Quota tests on real filesystem; archive traversal; env apply integration; UI sta
 - Storage UI now includes resize confirmation and polls `EXPANDING` volumes.
 - Reference variables implemented: service-to-service key references resolve recursively in agent config with cycle detection and tenant validation; the source service receives the referenced secret without exposing it through the variables API.
 - Connection profiles: `GET /services/:id/connection` returns PostgreSQL/S3 host/port/user/database and a connection string with a `${POSTGRES_PASSWORD}` placeholder, never the secret.
-- API suite: 45 tests pass, including reference resolution and masked connection profiles.
+- API suite: 45 tests pass, including reference resolution, masked connection profiles and volume file operations.
+- Volume file backend added: safe relative-path resolution, symlink/traversal rejection, list/read/write/delete operations, 1 MiB bounds, `.hostingignore` glob protection, base64 transfer and tenant-scoped operation result lookup. UI file browser remains.
 
 ## Known Issues
 
 - XFS quota/resize and Docker/VM-restart persistence are verified in the Linux VM. Loopback-ext4 quota is verified only in a privileged Linux container; online ext4 resize lacks a dedicated local test.
 - Protected-path enforcement is deferred to Phase 09 because no deployment file-overwrite path exists yet.
-- File browser/upload/download, protected-path enforcement and orphan reconciliation remain.
+- File browser UI/upload dialog, deployment-side protected-path enforcement and orphan reconciliation remain. The agent/API file backend and `.hostingignore` checks are implemented.
 - Agent must run as root for loop mounts; deployment docs updated.
 - Service reference variables (`REFERENCE`) are rejected with a stable error until service-reference resolution is implemented.
 - Applying config recreates the container; attached volumes are reread by the new container, but live workload zero-downtime is not claimed.
