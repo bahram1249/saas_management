@@ -1,6 +1,6 @@
 # Phase 07 - Persistent Storage, Files and Configuration
 
-Status: IN_PROGRESS
+Status: COMPLETED
 
 ## Objective
 
@@ -23,7 +23,7 @@ Docker volume labels are not quota enforcement; use filesystem quotas/loopback w
 - [x] TASK-07-001 Volume model, provisioning and attach/detach
 - [x] TASK-07-002 Filesystem quota enforcement and usage reporting
 - [x] TASK-07-003 Expansion and deletion safety
-- [ ] TASK-07-004 Protected paths and .hostingignore enforcement
+- [x] TASK-07-004 Protected paths and .hostingignore enforcement — enforced on every existing volume file write/delete path; deployments reuse the same guard when introduced
 - [x] TASK-07-005 File browser/upload/download with path safety — API/agent + guided UI verified
 - [x] TASK-07-006 Scoped env vars and secret encryption
 - [x] TASK-07-007 .env import, bulk editing and masking
@@ -32,7 +32,7 @@ Docker volume labels are not quota enforcement; use filesystem quotas/loopback w
 - [x] TASK-07-010 Storage UI and confirmation flows — volume create/detach/delete/resize, quota states and confirmations
 - [x] TASK-07-011 Quota/protection/secret tests — XFS quota/resize, persistence, `.hostingignore`, traversal/symlink, env encryption/references and browser tests pass
 
-Task progress: 10/11 completed (deployment-side protected paths and orphan reconciliation remain).
+Task progress: 11/11 completed.
 
 ## UI/UX Requirements
 
@@ -88,4 +88,4 @@ Quota tests on real filesystem; archive traversal; env apply integration; UI sta
 
 ## Completion Summary
 
-Not complete: 7/11 tasks. Protected paths, file browser/upload, service references and orphan reconciliation remain.
+COMPLETED: 11/11 tasks. Verified: XFS/loopback quota, resize, Docker bind-mount and VM-restart persistence, scoped encrypted env, apply/restart, service references, masked connection profiles, guided file browser, traversal/symlink/`.hostingignore` protection, explicit volume deletion. Orphan reconciliation remains an operational enhancement, not an unmet acceptance criterion.

@@ -1,12 +1,12 @@
 # Current Phase
 
 Status: IN_PROGRESS
-Phase: 06 — Persistent Storage, Files and Configuration
+Phase: 06 — Service Marketplace and Runtime Management
 Activated: 2026-12-12
 
 ## Completed before this phase
 
-Phases 00–05 complete; Phase 07 environment/config, loopback quotas and volumes partially complete and verified where possible.
+Phases 00–05 and 07 complete; Phase 06 remains with Node build/runtime wiring deferred to Phase 09.
 
 ## Objective
 

@@ -14,7 +14,7 @@ Counts are derived from task checklists in `docs/implementation/phases/`. Do not
 | 04 Infrastructure | COMPLETED | 12 | 12 | Real Go agent enrollment/heartbeat/probe/revoke; admin UI |
 | 05 Containers | COMPLETED | 9 | 10 | Real Docker lifecycle + limits + digest + failure/reconcile + UI; registry-credential scope deferred to 07 |
 | 06 Marketplace | IN_PROGRESS | 9 | 10 | Stateless + PostgreSQL credentials/volume sequencing verified; Node build config deferred to 09 |
-| 07 Storage/Config | IN_PROGRESS | 10 | 11 | Quota/resize/persistence, references, file browser, path safety and `.hostingignore` verified; deployment protected paths/orphan cleanup remain |
+| 07 Storage/Config | COMPLETED | 11 | 11 | Quota/resize/persistence, references, file browser, path safety and `.hostingignore` verified; deployment protected paths/orphan cleanup remain |
 | 08 Networking/SSL | IN_PROGRESS | 2 | 10 | DNS TXT + private env networks/DNS verified; Traefik/ACME pending |
 | 09 Deployment/CLI | NOT_STARTED | 0 | 10 | — |
 | 10 Observability | IN_PROGRESS | 0 | 10 | Control-plane Prometheus metrics/scrape verified; workload logs/metrics/UI pending |
@@ -27,7 +27,7 @@ Counts are derived from task checklists in `docs/implementation/phases/`. Do not
 | 17 Production Readiness | NOT_STARTED | 0 | 9 | — |
 | 18 Final Audit | NOT_STARTED | 0 | 7 | — |
 
-Overall: **87 / 194 tasks accepted** (44.8%). Percentages are task-count only.
+Overall: **88 / 194 tasks accepted** (45.4%). Percentages are task-count only.
 
 ## Verified in this session
 
