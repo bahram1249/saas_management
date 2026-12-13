@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  Bell,
   CreditCard,
   FolderKanban,
   KeyRound,
@@ -85,6 +86,7 @@ function NavLinks({
     { href: '/dashboard', label: t('nav.overview'), icon: LayoutDashboard },
     { href: '/projects', label: t('nav.projects'), icon: FolderKanban },
     { href: '/billing', label: t('nav.billing'), icon: CreditCard },
+    { href: '/notifications', label: t('nav.notifications'), icon: Bell },
     { href: '/team', label: t('nav.team'), icon: Users },
     ...(roleAtLeast(role, 'ADMIN')
       ? [{ href: '/tokens', label: t('nav.tokens'), icon: KeyRound }]

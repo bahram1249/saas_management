@@ -55,7 +55,8 @@
     "test:e2e:backup-storage": "bash infrastructure/scripts/local/test-backup-storage.sh",
     "infra:acme": "docker compose -f infrastructure/docker/compose.dev.yml --profile acme up -d pebble",
     "test:e2e:acme": "bash infrastructure/scripts/local/test-acme.sh",
-    "test:e2e:files:ui": "node infrastructure/scripts/verify-file-browser-ui.mjs"
+    "test:e2e:files:ui": "node infrastructure/scripts/verify-file-browser-ui.mjs",
+    "test:e2e:notifications:ui": "node infrastructure/scripts/verify-notifications-ui.mjs"
   },
   "devDependencies": {
     "concurrently": "9.2.1",

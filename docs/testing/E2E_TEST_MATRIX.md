@@ -38,6 +38,7 @@ Status taxonomy (never collapse into a single "done"):
 | BKP-00 | Local MinIO object storage | `pnpm test:e2e:backup-storage` | macOS + MinIO container | LOCAL_E2E_PASSED | 2 MiB put/get SHA-256 match/delete/bucket removal |
 | BILL-01 | Wallet top-up payment simulator | `pnpm test:e2e:billing:ui` + API tests | macOS + API + Chrome | SIMULATOR_E2E_PASSED | success/failure/invalid/expired/replayed callbacks, single credit, wallet UI; cancel/real gateway pending |
 | SEC-00 | Baseline security suite | `pnpm test:e2e:security` | macOS API + PostgreSQL + Go | LOCAL_E2E_PASSED | API/agent tests, headers, CORS, CSRF, 401 boundaries, metrics PII scan |
+| OBS-02 | In-app failure notifications | `pnpm test:e2e:notifications:ui` | Chrome + real agent failure | LOCAL_E2E_PASSED | invalid image → SERVICE_UNHEALTHY → UI → mark read; screenshot `31-notifications.png` |
 | OBS-00 | Control-plane Prometheus scrape | `pnpm test:e2e:observability` | macOS API + Prometheus container | LOCAL_E2E_PASSED | `/api/metrics`, target up, HTTP counter scraped, no tenant labels |
 | NET-03 | ACME issuance (simulator) | `pnpm test:e2e:acme` | Pebble + lego containers | SIMULATOR_E2E_PASSED | cert issued for `demo.abarhost.test`, Pebble issuer/SAN/expiry checked; challenge validity bypassed |
 | NET-01 | Private environment network + container DNS | real agent/Docker | `hosting-runtime` | LOCAL_E2E_PASSED | Redis resolved `abarhost-svc-<postgres>` via Docker DNS |

@@ -8,9 +8,10 @@ import { PlacementService } from './placement.service';
 import { VariablesModule } from '../variables/variables.module';
 import { PrismaModule } from '../prisma/prisma.module';
 import { AuditModule } from '../audit/audit.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
-  imports: [PrismaModule, AuditModule, VariablesModule],
+  imports: [PrismaModule, AuditModule, VariablesModule, NotificationsModule],
   controllers: [AgentEnrollmentController, AgentGatewayController],
   providers: [
     AgentService,

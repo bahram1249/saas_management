@@ -17,7 +17,7 @@ Counts are derived from task checklists in `docs/implementation/phases/`. Do not
 | 07 Storage/Config | COMPLETED | 11 | 11 | Quota/resize/persistence, references, file browser, path safety and `.hostingignore` verified; deployment protected paths/orphan cleanup remain |
 | 08 Networking/SSL | IN_PROGRESS | 2 | 10 | DNS TXT + private env networks/DNS verified; Traefik/ACME pending |
 | 09 Deployment/CLI | NOT_STARTED | 0 | 10 | — |
-| 10 Observability | IN_PROGRESS | 0 | 10 | Control-plane Prometheus metrics/scrape verified; workload logs/metrics/UI pending |
+| 10 Observability | IN_PROGRESS | 1 | 10 | Control-plane metrics + in-app notifications verified; logs/terminal/workload metrics pending |
 | 11 Backups | IN_PROGRESS | 0 | 9 | MinIO put/get/checksum E2E verified; backup engine/restore pending |
 | 12 Shared Services | NOT_STARTED | 0 | 10 | — |
 | 13 Billing | IN_PROGRESS | 1 | 10 | Simulator wallet top-up/callbacks/UI verified; plans/invoices/entitlements/real gateway pending |
@@ -27,7 +27,7 @@ Counts are derived from task checklists in `docs/implementation/phases/`. Do not
 | 17 Production Readiness | NOT_STARTED | 0 | 9 | — |
 | 18 Final Audit | NOT_STARTED | 0 | 7 | — |
 
-Overall: **88 / 194 tasks accepted** (45.4%). Percentages are task-count only.
+Overall: **89 / 194 tasks accepted** (45.9%). Percentages are task-count only.
 
 ## Verified in this session
 
@@ -56,6 +56,7 @@ Overall: **88 / 194 tasks accepted** (45.4%). Percentages are task-count only.
 - References: service-to-service env references resolve with cycle detection; masked PostgreSQL/S3 connection profiles are exposed without secrets (45 API tests).
 - Private networks: per-environment Docker bridge network; Redis resolved the PostgreSQL container by name (`172.18.0.2`) on the real VM.
 - File browser: real PostgreSQL volume listed/read/uploaded/deleted through the UI; path traversal and symlink escapes rejected.
+- Notifications: real service failure created a deduplicated notification; UI displayed it and marked read.
 - Local storage persistence: XFS agent marker + container marker survived a real Lima VM reboot; quota enforcement remained active.
 
 ## Not yet implemented (do not claim)

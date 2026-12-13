@@ -8,6 +8,7 @@ import type { AgentContext } from './agent.types';
 import type { AgentHeartbeatDto, EnrollAgentDto } from './agent.dto';
 import type { OperationResultDto } from '../infrastructure/operation.dto';
 import { VariablesService } from '../variables/variables.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 const PROTOCOL_VERSION = 1;
 const HEARTBEAT_SECONDS = 15;
@@ -18,6 +19,7 @@ export class AgentService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly variables: VariablesService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async enroll(dto: EnrollAgentDto) {
@@ -362,7 +364,7 @@ export class AgentService {
     if (targetType !== 'volume' || !volumeId) return;
     const volume = await this.prisma.volume.findUnique({
       where: { id: volumeId },
-      select: { id: true, serverId: true, sizeMb: true, status: true },
+      select: { id: true, workspaceId: true, serverId: true, sizeMb: true, status: true },
     });
     if (!volume) return;
     const payloadRecord = payload as Record<string, unknown> | null;
@@ -386,6 +388,14 @@ export class AgentService {
               lastError: 'Persistent volume provisioning failed',
             },
           });
+          await this.notifications
+            .notify({
+              workspaceId: volume.workspaceId,
+              type: 'STORAGE_WARNING',
+              dedupKey: `volume-failure:${volume.id}`,
+              metadata: { volumeId: volume.id, serviceId },
+            })
+            .catch(() => undefined);
           await this.prisma.operation.updateMany({
             where: {
               targetType: 'service',
@@ -465,7 +475,14 @@ export class AgentService {
     if (targetType !== 'service' || !serviceId) return;
     const service = await this.prisma.service.findUnique({
       where: { id: serviceId },
-      select: { serverId: true, cpuMillicores: true, memoryMb: true, deletedAt: true },
+      select: {
+        workspaceId: true,
+        name: true,
+        serverId: true,
+        cpuMillicores: true,
+        memoryMb: true,
+        deletedAt: true,
+      },
     });
     if (!service) return;
     const succeeded = dto.status === 'SUCCEEDED';
@@ -509,6 +526,17 @@ export class AgentService {
         where: { id: serviceId },
         data: { runtimeStatus: nextStatus, lastError: message },
       });
+      if (type === 'CREATE_SERVICE') {
+        const hour = new Date().toISOString().slice(0, 13);
+        await this.notifications
+          .notify({
+            workspaceId: service.workspaceId,
+            type: 'SERVICE_UNHEALTHY',
+            dedupKey: `service-failure:${serviceId}:${hour}`,
+            metadata: { serviceId, name: service.name, error: message },
+          })
+          .catch(() => undefined);
+      }
       if (type === 'CREATE_SERVICE' && service.serverId) {
         await this.prisma.infrastructureServer
           .update({
