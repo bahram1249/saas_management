@@ -77,6 +77,31 @@ export class BackupStorageService {
     );
   }
 
+  async put(key: string, data: Buffer, metadata?: Record<string, string>): Promise<void> {
+    await this.ensureBucket();
+    await this.internal.send(
+      new PutObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        Body: data,
+        ContentType: 'application/octet-stream',
+        Metadata: metadata,
+      }),
+    );
+  }
+
+  async get(key: string): Promise<Buffer> {
+    const result = await this.internal.send(
+      new GetObjectCommand({ Bucket: this.bucket, Key: key }),
+    );
+    const chunks: Buffer[] = [];
+    if (!result.Body) return Buffer.alloc(0);
+    for await (const chunk of result.Body as AsyncIterable<Uint8Array>) {
+      chunks.push(Buffer.from(chunk));
+    }
+    return Buffer.concat(chunks);
+  }
+
   async head(key: string): Promise<{ sizeBytes: number; checksum?: string } | null> {
     try {
       const result = await this.internal.send(

@@ -1,7 +1,7 @@
 # Implementation Progress
 
 Last updated: 2026-12-13
-Current phase: **12 — Shared Managed Services (IN_PROGRESS)**
+Current phase: **14 — Platform Administration (IN_PROGRESS)**
 
 Counts are derived from task checklists in `docs/implementation/phases/`. Do not round up. A phase marked COMPLETED has verified acceptance evidence in its phase file.
 
@@ -19,15 +19,15 @@ Counts are derived from task checklists in `docs/implementation/phases/`. Do not
 | 09 Deployment/CLI | COMPLETED | 10 | 10 | Isolated builder, Node pipeline, health rollback, UI/CLI, retention and failure tests verified |
 | 10 Observability | COMPLETED | 10 | 10 | Logs, metrics, WebSocket terminal, Loki/Prometheus, providers and alerts verified |
 | 11 Backups | COMPLETED | 9 | 9 | PostgreSQL/volume backups, encryption, restore/new-service drills, scheduling, retention, cost and UI verified |
-| 12 Shared Services | NOT_STARTED | 0 | 10 | — |
-| 13 Billing | IN_PROGRESS | 1 | 10 | Simulator wallet top-up/callbacks/UI verified; plans/invoices/entitlements/real gateway pending |
+| 12 Shared Services | IN_PROGRESS | 6 | 10 | PostgreSQL allocations/isolation/suspend/backup verified; SQL Server + MinIO credentials blocked; migration/admin UI pending |
+| 13 Billing | IN_PROGRESS | 9 | 10 | Plans, entitlements, invoices, renewals/grace, upgrades/refunds, wallet, UI and tests; real gateway external |
 | 14 Admin Platform | NOT_STARTED | 0 | 10 | — |
 | 15 Customer Experience | NOT_STARTED | 0 | 11 | — |
 | 16 Advanced Features | NOT_STARTED | 0 | 10 | — |
 | 17 Production Readiness | NOT_STARTED | 0 | 9 | — |
 | 18 Final Audit | NOT_STARTED | 0 | 7 | — |
 
-Overall: **125 / 194 tasks accepted** (64.4%). Percentages are task-count only.
+Overall: **139 / 194 tasks accepted** (71.6%). Percentages are task-count only.
 
 ## Verified in this session
 
@@ -62,6 +62,8 @@ Overall: **125 / 194 tasks accepted** (64.4%). Percentages are task-count only.
 - Phase 08 completion: real Traefik routes (HTTPS 200 + HSTS, HTTP 301), platform subdomain routing, route removal/restoration on exposure, Pebble ACME HTTP-01/DNS-01 issuance, wildcard routing, custom certificate validation, encrypted keys, renewal and certificate UI.
 - Phase 10 completion: real workload logs/metrics, searchable log UI, xterm WebSocket terminal with expiry/audit, Prometheus/node-exporter/Loki targets, Loki workload-log round-trip, email/webhook/SMS channels and alert evaluation.
 - Phase 11 completion: encrypted PostgreSQL and volume backups to MinIO, checksum verification, real restores (same service and new service), policy scheduling, retention, cost summary and backup UI.
+- Phase 12 progress: real shared PostgreSQL allocations with tenant isolation, quotas, suspension, backup/restore, cost/profit and customer UI; SQL Server and MinIO per-tenant credentials blocked locally.
+- Phase 13 progress: plans, entitlements, invoices, wallet payments, renewals/grace/suspension, prorata upgrades, manual payments, refunds, billing UI and lifecycle tests.
 - Local storage persistence: XFS agent marker + container marker survived a real Lima VM reboot; quota enforcement remained active.
 
 ## Not yet implemented (do not claim)

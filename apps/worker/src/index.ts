@@ -24,6 +24,10 @@ async function runAlertEvaluation(): Promise<Record<string, unknown>> {
   return callInternal('/api/internal/alerts/evaluate');
 }
 
+async function runBillingRenewals(): Promise<Record<string, unknown>> {
+  return callInternal('/api/internal/billing/renewals');
+}
+
 async function runBackupPolicies(): Promise<Record<string, unknown>> {
   const due = await callInternal('/api/internal/backups/run-due');
   const restores = await callInternal('/api/internal/backups/process-restores');
@@ -85,6 +89,11 @@ async function main(): Promise<void> {
         log('info', 'backup policies processed', { jobId: job.id, ...result });
         return result;
       }
+      if (job.name === 'billing-renewals') {
+        const result = await runBillingRenewals();
+        log('info', 'billing renewals processed', { jobId: job.id, ...result });
+        return result;
+      }
       throw new Error(`Unknown maintenance job: ${job.name}`);
     },
     { connection, concurrency: 1 },
@@ -140,6 +149,15 @@ async function main(): Promise<void> {
   await enqueueRenewal();
   await enqueueAlerts();
   await enqueueBackups();
+  async function enqueueBilling(): Promise<void> {
+    const bucket = Math.floor(Date.now() / SIX_HOURS_MS);
+    await queue.add(
+      'billing-renewals',
+      {},
+      { jobId: `billing-renewals-${bucket}`, removeOnComplete: 20, removeOnFail: 20 },
+    );
+  }
+  await enqueueBilling();
   const timer = setInterval(() => {
     void enqueueCleanup().catch((error: unknown) =>
       log('error', 'failed to enqueue cleanup', {
@@ -148,6 +166,11 @@ async function main(): Promise<void> {
     );
     void enqueueRenewal().catch((error: unknown) =>
       log('error', 'failed to enqueue certificate renewal', {
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
+    void enqueueBilling().catch((error: unknown) =>
+      log('error', 'failed to enqueue billing renewals', {
         error: error instanceof Error ? error.message : String(error),
       }),
     );

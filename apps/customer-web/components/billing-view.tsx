@@ -36,9 +36,50 @@ type Payment = {
   } | null;
 };
 
+type Plan = {
+  id: string;
+  key: string;
+  name: string;
+  description: string | null;
+  monthlyPriceIrr: string;
+  annualPriceIrr: string;
+  cpuMillicores: number;
+  memoryMb: number;
+  storageMb: number;
+  projectsLimit: number;
+  servicesLimit: number;
+  domainsLimit: number;
+  membersLimit: number;
+};
+
+type Subscription = {
+  id: string;
+  status: string;
+  priceIrr: string;
+  currentPeriodStart: string;
+  currentPeriodEnd: string;
+  cancelAtPeriodEnd: boolean;
+  graceEndsAt: string | null;
+  plan: Plan;
+};
+
+type Invoice = {
+  id: string;
+  number: string;
+  status: string;
+  totalIrr: string;
+  dueAt: string | null;
+  paidAt: string | null;
+  createdAt: string;
+  items: Array<{ id: string; description: string; amountIrr: string }>;
+};
+
 export type BillingSummary = {
   balanceIrr: string;
   payments: Payment[];
+  plans: Plan[];
+  subscription: Subscription | null;
+  invoices: Invoice[];
 };
 
 export function BillingView({
@@ -94,6 +135,37 @@ export function BillingView({
         outcome === 'success' ? t('billing.paymentSucceeded') : t('billing.paymentFailed'),
       );
       setPayment(null);
+      router.refresh();
+    } catch (caught) {
+      setError(errorText(language, caught));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function choosePlan(plan: Plan) {
+    setBusy(`plan-${plan.id}`);
+    setError(null);
+    try {
+      await browserApi.post(
+        `/workspaces/${workspaceId}/billing/${initial.subscription ? 'change-plan' : 'subscribe'}`,
+        { planId: plan.id, interval: 'MONTHLY' },
+      );
+      toast.success(t('billing.planUpdated'));
+      router.refresh();
+    } catch (caught) {
+      setError(errorText(language, caught));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function payInvoice(invoice: Invoice) {
+    setBusy(`invoice-${invoice.id}`);
+    setError(null);
+    try {
+      await browserApi.post(`/workspaces/${workspaceId}/billing/invoices/${invoice.id}/pay`, {});
+      toast.success(t('billing.invoicePaid'));
       router.refresh();
     } catch (caught) {
       setError(errorText(language, caught));
@@ -187,6 +259,104 @@ export function BillingView({
           </CardContent>
         </Card>
       ) : null}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t('billing.subscription')}</CardTitle>
+          <p className="mt-1 text-xs text-ink-muted">
+            {initial.subscription
+              ? t('billing.currentPlan', { plan: initial.subscription.plan.name })
+              : t('billing.noSubscription')}
+          </p>
+        </CardHeader>
+        <CardContent className="grid gap-3 pt-4 md:grid-cols-2 xl:grid-cols-3">
+          {initial.plans.map((plan) => {
+            const current = initial.subscription?.plan.id === plan.id;
+            return (
+              <div key={plan.id} className="flex flex-col gap-3 rounded-xl border border-line p-4">
+                <p className="flex items-center gap-2 text-sm font-semibold text-ink">
+                  {plan.name}
+                  {current ? <Badge tone="accent">{t('billing.current')}</Badge> : null}
+                </p>
+                <p className="text-lg font-semibold text-ink">
+                  {formatMoneyIrr(plan.monthlyPriceIrr, language)}
+                  <span className="ms-1 text-xs font-normal text-ink-muted">
+                    {t('billing.perMonth')}
+                  </span>
+                </p>
+                <ul className="space-y-1 text-[11px] text-ink-muted">
+                  <li>
+                    {t('billing.planCpu', { cpu: plan.cpuMillicores, memory: plan.memoryMb })}
+                  </li>
+                  <li>{t('billing.planStorage', { storage: plan.storageMb })}</li>
+                  <li>
+                    {t('billing.planLimits', {
+                      projects: plan.projectsLimit,
+                      services: plan.servicesLimit,
+                      domains: plan.domainsLimit,
+                    })}
+                  </li>
+                </ul>
+                <Button
+                  size="sm"
+                  variant={current ? 'ghost' : 'secondary'}
+                  disabled={current || !canTopUp}
+                  loading={busy === `plan-${plan.id}`}
+                  onClick={() => void choosePlan(plan)}
+                >
+                  {current ? t('billing.current') : t('billing.choosePlan')}
+                </Button>
+              </div>
+            );
+          })}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t('billing.invoices')}</CardTitle>
+        </CardHeader>
+        <CardContent className="pt-4">
+          {initial.invoices.length === 0 ? (
+            <p className="text-xs text-ink-muted">{t('billing.noInvoices')}</p>
+          ) : (
+            <div className="divide-y divide-line">
+              {initial.invoices.map((invoice) => (
+                <div
+                  key={invoice.id}
+                  className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div>
+                    <p className="flex flex-wrap items-center gap-2 text-sm text-ink">
+                      <bdi dir="ltr" className="font-mono text-xs">
+                        {invoice.number}
+                      </bdi>
+                      <StatusPill
+                        status={invoice.status}
+                        label={t(`billing.invoiceStatus.${invoice.status}`)}
+                      />
+                    </p>
+                    <p className="mt-1 text-[11px] text-ink-muted">
+                      {formatRelativeTime(invoice.createdAt, language)} ·{' '}
+                      {formatMoneyIrr(invoice.totalIrr, language)}
+                    </p>
+                  </div>
+                  {invoice.status === 'OPEN' && canTopUp ? (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      loading={busy === `invoice-${invoice.id}`}
+                      onClick={() => void payInvoice(invoice)}
+                    >
+                      {t('billing.payInvoice')}
+                    </Button>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

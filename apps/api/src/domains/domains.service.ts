@@ -5,6 +5,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.module';
 import { AuditService } from '../audit/audit.service';
 import { RoutingService } from '../routing/routing.service';
+import { EntitlementsService } from '../billing/entitlements.service';
 import { AppException, ErrorCodes } from '../common/app-exception';
 import { randomToken } from '../common/security';
 import type { CreateDomainDto } from './domains.dto';
@@ -38,6 +39,7 @@ export class DomainsService {
     private readonly audit: AuditService,
     private readonly config: ConfigService,
     private readonly routing: RoutingService,
+    private readonly entitlements: EntitlementsService,
   ) {}
 
   private verificationName(fqdn: string): string {
@@ -83,6 +85,7 @@ export class DomainsService {
   }
 
   async create(actor: Actor, dto: CreateDomainDto) {
+    await this.entitlements.assertDomainCreate(actor.workspaceId);
     const fqdn = dto.fqdn.toLowerCase().replace(/\.$/, '');
     this.assertNotPlatformSubdomain(fqdn);
 

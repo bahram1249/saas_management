@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.module';
 import { AuditService } from '../audit/audit.service';
 import { AppException, ErrorCodes } from '../common/app-exception';
+import { EntitlementsService } from '../billing/entitlements.service';
 import { randomToken } from '../common/security';
 import { validMount } from './volumes.dto';
 import type {
@@ -39,6 +40,7 @@ export class VolumesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly entitlements: EntitlementsService,
   ) {}
 
   async list(workspaceId: string, serviceId?: string) {
@@ -51,6 +53,7 @@ export class VolumesService {
   }
 
   async create(actor: Actor, dto: CreateVolumeDto) {
+    await this.entitlements.assertStorage(actor.workspaceId, dto.sizeMb);
     if (!validMount(dto.mountPath)) {
       throw new AppException(ErrorCodes.VALIDATION_FAILED, 'Unsafe mount path', 400);
     }

@@ -10,9 +10,10 @@ import { AuthModule } from '../auth/auth.module';
 import { AuditModule } from '../audit/audit.module';
 import { SecurityModule } from '../security/security.module';
 import { RoutingModule } from '../routing/routing.module';
+import { BillingModule } from '../billing/billing.module';
 
 @Module({
-  imports: [PrismaModule, AuthModule, AuditModule, SecurityModule, RoutingModule],
+  imports: [PrismaModule, AuthModule, AuditModule, SecurityModule, RoutingModule, BillingModule],
   controllers: [DomainsController, AcmeChallengeController, InternalJobsController],
   providers: [DomainsService, CertificatesService, AcmeService],
   exports: [DomainsService, CertificatesService],

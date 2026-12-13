@@ -12,6 +12,7 @@ import { TemplatesService } from '../templates/templates.service';
 import { EncryptionService } from '../security/encryption.service';
 import { VariablesService } from '../variables/variables.service';
 import { RoutingService } from '../routing/routing.service';
+import { EntitlementsService } from '../billing/entitlements.service';
 import type { CreateFromTemplateDto } from '../templates/templates.dto';
 
 interface Actor {
@@ -84,6 +85,7 @@ export class ServicesService {
     private readonly variables: VariablesService,
     private readonly routing: RoutingService,
     private readonly config: ConfigService,
+    private readonly entitlements: EntitlementsService,
   ) {}
 
   private async createPlatformSubdomain(
@@ -178,6 +180,10 @@ export class ServicesService {
     options: ProvisionOptions = {},
   ) {
     await this.requireEnvironment(actor.workspaceId, projectId, environmentId);
+    await this.entitlements.assertServiceCreate(actor.workspaceId, {
+      cpuMillicores: dto.cpuMillicores,
+      memoryMb: dto.memoryMb,
+    });
     const kind = dto.kind ?? 'CUSTOM';
     const role = kind === 'DATABASE' ? 'DATABASE' : 'APPLICATION';
     const eligible = await this.placement.eligible({

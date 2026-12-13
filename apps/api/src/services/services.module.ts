@@ -8,6 +8,7 @@ import { AgentsModule } from '../agents/agents.module';
 import { TemplatesModule } from '../templates/templates.module';
 import { VariablesModule } from '../variables/variables.module';
 import { RoutingModule } from '../routing/routing.module';
+import { BillingModule } from '../billing/billing.module';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { RoutingModule } from '../routing/routing.module';
     TemplatesModule,
     VariablesModule,
     RoutingModule,
+    BillingModule,
   ],
   controllers: [ServicesController],
   providers: [ServicesService],

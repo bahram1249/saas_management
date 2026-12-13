@@ -923,6 +923,9 @@ model ManagedInstance {
   cpuCores            Int?
   memoryMb            Int?
   adminSecretEncrypted String
+  adminUsername       String?
+  endpoint            String?
+  statusMessage       String?
   licenseInfo         String?
   monthlyCostIrr      BigInt?
   createdAt           DateTime             @default(now())
@@ -950,11 +953,39 @@ model ManagedAllocation {
   secretEncrypted String
   quotaMb         Int
   priceIrr        BigInt
+  bucketName      String?
+  accessKey       String?
+  connectionHost  String?
+  connectionPort  Int?
+  migratedToServiceId String?
+  suspendedAt     DateTime?
+  deletedAt       DateTime?
   status          AllocationStatus  @default(ACTIVE)
   createdAt       DateTime          @default(now())
   updatedAt       DateTime          @updatedAt
 
+  backups AllocationBackup[]
+
   @@unique([instanceId, databaseName])
+  @@index([workspaceId])
+}
+
+model AllocationBackup {
+  id                 String            @id @default(cuid())
+  allocationId       String
+  allocation         ManagedAllocation @relation(fields: [allocationId], references: [id], onDelete: Cascade)
+  workspaceId        String
+  status             BackupStatus      @default(PENDING)
+  sizeBytes          BigInt?
+  storageKey         String?
+  checksum           String?
+  keyEncrypted       String?
+  errorMessage       String?
+  startedAt          DateTime?
+  completedAt        DateTime?
+  createdAt          DateTime          @default(now())
+
+  @@index([allocationId, createdAt])
   @@index([workspaceId])
 }
 

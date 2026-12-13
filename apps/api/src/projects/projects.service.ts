@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.module';
 import { AuditService } from '../audit/audit.service';
 import { AppException, ErrorCodes } from '../common/app-exception';
 import { randomSlug, slugify } from '../common/slug';
+import { EntitlementsService } from '../billing/entitlements.service';
 
 interface Actor {
   userId: string;
@@ -15,6 +16,7 @@ export class ProjectsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly entitlements: EntitlementsService,
   ) {}
 
   async list(workspaceId: string) {
@@ -47,6 +49,7 @@ export class ProjectsService {
   }
 
   async create(actor: Actor, input: { name: string; slug?: string; description?: string }) {
+    await this.entitlements.assertProjectCreate(actor.workspaceId);
     const base = input.slug ?? slugify(input.name, 'project');
     let slug = base;
     for (let attempt = 0; attempt < 6; attempt += 1) {

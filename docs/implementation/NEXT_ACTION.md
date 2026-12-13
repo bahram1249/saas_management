@@ -1,12 +1,14 @@
 # Next Action
 
-Current phase: **12 — Shared Managed Services (IN_PROGRESS)**
-Next task: **Managed instances, allocations, isolation and pricing**
+Current phase: **14 — Platform Administration (IN_PROGRESS)**
+Next task: **Admin operations, audit explorer, reports and settings**
 
 ## Concrete next steps
 
-1. Phase 12: shared managed services (SQL Server, object storage allocations, quotas, suspension, migration, cost allocation).
-2. Phase 13: plans/entitlements, invoices, manual payments, renewal/grace, upgrades/refunds, billing UI and reconciliation.
+1. Phase 14: admin customers/infrastructure/templates/managed instances/billing oversight, revenue/cost reports, audit explorer, settings/maintenance, permission tests.
+2. Phase 15: onboarding, service creation simplification, stack templates, guided domains/deployments, notifications, mobile/RTL, accessibility and performance.
+3. Phases 16–18: advanced features, production readiness and final audit.
+4. Resolve Phase 12 blockers: ARM64 SQL Server host/license; MinIO release with admin v3 API; finish migration drill/admin UI.
 3. Phase 11: backup policies/adapters, encryption, restore pipeline, retention, UI and restore drills.
 4. Phase 12: shared managed services (SQL Server, object storage allocations, quotas, suspension, migration, cost allocation).
 5. Phase 13: plans/entitlements, invoices, manual payments, renewal/grace, upgrades/refunds, billing UI and reconciliation.

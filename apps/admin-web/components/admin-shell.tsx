@@ -1,6 +1,6 @@
 'use client';
 
-import { LayoutDashboard, LogOut, ServerCog, ShieldCheck } from 'lucide-react';
+import { Boxes, LayoutDashboard, LogOut, ServerCog, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
@@ -28,6 +28,7 @@ export function AdminShell({ me, children }: { me: MeResponse; children: ReactNo
 
   const active = pathname === '/' || pathname.startsWith('/overview');
   const serversActive = pathname.startsWith('/servers');
+  const plansActive = pathname.startsWith('/plans');
 
   return (
     <div className="min-h-dvh bg-canvas">
@@ -53,6 +54,19 @@ export function AdminShell({ me, children }: { me: MeResponse; children: ReactNo
             >
               <LayoutDashboard className="size-4" />
               {t('admin.nav.overview')}
+            </Link>
+            <Link
+              href="/plans"
+              aria-current={plansActive ? 'page' : undefined}
+              className={cn(
+                'mt-0.5 flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/50',
+                plansActive
+                  ? 'bg-accent-soft font-medium text-accent-ink'
+                  : 'text-ink-soft hover:bg-surface-2 hover:text-ink',
+              )}
+            >
+              <Boxes className="size-4" />
+              {t('adminPlans.title')}
             </Link>
             <Link
               href="/servers"

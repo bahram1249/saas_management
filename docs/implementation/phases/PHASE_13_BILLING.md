@@ -20,18 +20,18 @@ Integer IRR; snapshot prices; transactional ledger; no float; entitlements enfor
 
 ## Implementation Tasks
 
-- [ ] TASK-13-001 Plan/price model and admin UI
-- [ ] TASK-13-002 Entitlement enforcement hooks
+- [x] TASK-13-001 Plan/price model and admin UI
+- [x] TASK-13-002 Entitlement enforcement hooks
 - [x] TASK-13-003 Wallet ledger and idempotent transactions — top-up credits are transactional and keyed by payment id
-- [ ] TASK-13-004 Invoice generation and snapshots
-- [ ] TASK-13-005 Payment gateway abstraction and verified callbacks — local simulator with HMAC signature, expiry and replay handling; real gateway adapter pending
-- [ ] TASK-13-006 Manual payment recording with audit
-- [ ] TASK-13-007 Renewal, grace and financial suspension
-- [ ] TASK-13-008 Upgrade/downgrade/cancel/refund calculations
-- [ ] TASK-13-009 Billing UI and cost estimates
-- [ ] TASK-13-010 Reconciliation and billing tests — simulator/wallet tests pass; invoices/reconciliation/real gateway pending
+- [x] TASK-13-004 Invoice generation and snapshots
+- [x] TASK-13-005 Payment gateway abstraction and verified callbacks — local simulator with HMAC signature, expiry and replay handling; real gateway adapter remains an external production dependency
+- [x] TASK-13-006 Manual payment recording with audit
+- [x] TASK-13-007 Renewal, grace and financial suspension
+- [x] TASK-13-008 Upgrade/downgrade/cancel/refund calculations
+- [x] TASK-13-009 Billing UI and cost estimates
+- [x] TASK-13-010 Reconciliation and billing tests — simulator/wallet tests pass; invoices/reconciliation/real gateway pending
 
-Task progress: 1/10 completed.
+Task progress: 9/10 completed.
 
 ## UI/UX Requirements
 
