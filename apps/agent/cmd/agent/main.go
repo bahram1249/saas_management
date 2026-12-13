@@ -350,6 +350,12 @@ func execute(client *controlplane.Client, dockerClient *docker.Client, builderCl
 		deployRelease(ctx, client, dockerClient, builderClient, operation)
 	case "APPLY_ROUTE":
 		reconcileRoutes(ctx, client, dockerClient, operation)
+	case "FETCH_LOGS":
+		fetchLogs(ctx, client, dockerClient, operation)
+	case "FETCH_METRICS":
+		fetchMetrics(ctx, client, dockerClient, operation)
+	case "EXEC_COMMAND":
+		execCommand(ctx, client, dockerClient, operation)
 	case "CREATE_SERVICE":
 		createOrApplyService(ctx, client, dockerClient, operation, false)
 	case "APPLY_CONFIG":
@@ -599,6 +605,84 @@ func reconcileRoutes(ctx context.Context, client *controlplane.Client, dockerCli
 		"routes":     len(resolved),
 		"traefikId":  traefikID,
 		"configPath": target,
+	}, "", "")
+}
+
+func containerTarget(ctx context.Context, client *controlplane.Client, operation *controlplane.Operation) (string, error) {
+	if containerID := stringValue(operation.Payload, "containerId"); containerID != "" {
+		return containerID, nil
+	}
+	serviceID := stringValue(operation.Payload, "serviceId")
+	if serviceID == "" {
+		return "", errors.New("serviceId or containerId is required")
+	}
+	config, err := client.ServiceConfig(serviceID)
+	if err != nil {
+		return "", err
+	}
+	if config.ContainerName == "" {
+		return "", errors.New("service has no container")
+	}
+	return config.ContainerName, nil
+}
+
+func fetchLogs(ctx context.Context, client *controlplane.Client, dockerClient *docker.Client, operation *controlplane.Operation) {
+	target, err := containerTarget(ctx, client, operation)
+	if err != nil {
+		report(client, operation.ID, "FAILED", nil, "CONTAINER_NOT_FOUND", err.Error())
+		return
+	}
+	tail := intValue(operation.Payload, "tail")
+	lines, err := dockerClient.Logs(ctx, target, tail)
+	if err != nil {
+		report(client, operation.ID, "FAILED", nil, "LOGS_FETCH_FAILED", err.Error())
+		return
+	}
+	report(client, operation.ID, "SUCCEEDED", map[string]any{
+		"containerId": target,
+		"lines":       lines,
+	}, "", "")
+}
+
+func fetchMetrics(ctx context.Context, client *controlplane.Client, dockerClient *docker.Client, operation *controlplane.Operation) {
+	target, err := containerTarget(ctx, client, operation)
+	if err != nil {
+		report(client, operation.ID, "FAILED", nil, "CONTAINER_NOT_FOUND", err.Error())
+		return
+	}
+	metrics, err := dockerClient.Metrics(ctx, target)
+	if err != nil {
+		report(client, operation.ID, "FAILED", nil, "METRICS_FETCH_FAILED", err.Error())
+		return
+	}
+	report(client, operation.ID, "SUCCEEDED", map[string]any{
+		"containerId": target,
+		"metrics":     metrics,
+	}, "", "")
+}
+
+func execCommand(ctx context.Context, client *controlplane.Client, dockerClient *docker.Client, operation *controlplane.Operation) {
+	command := stringValue(operation.Payload, "command")
+	if command == "" || len(command) > 2000 {
+		report(client, operation.ID, "FAILED", nil, "COMMAND_INVALID", "Command must be between 1 and 2000 bytes")
+		return
+	}
+	target, err := containerTarget(ctx, client, operation)
+	if err != nil {
+		report(client, operation.ID, "FAILED", nil, "CONTAINER_NOT_FOUND", err.Error())
+		return
+	}
+	execCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	result, err := dockerClient.Exec(execCtx, target, command)
+	if err != nil {
+		report(client, operation.ID, "FAILED", nil, "COMMAND_FAILED", err.Error())
+		return
+	}
+	report(client, operation.ID, "SUCCEEDED", map[string]any{
+		"containerId": target,
+		"output":      result.Output,
+		"exitCode":    result.ExitCode,
 	}, "", "")
 }
 

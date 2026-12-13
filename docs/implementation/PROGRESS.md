@@ -1,7 +1,7 @@
 # Implementation Progress
 
 Last updated: 2026-12-13
-Current phase: **10 — Logs, Terminal, Monitoring and Notifications (IN_PROGRESS)**
+Current phase: **11 — Backup and Restore (IN_PROGRESS)**
 
 Counts are derived from task checklists in `docs/implementation/phases/`. Do not round up. A phase marked COMPLETED has verified acceptance evidence in its phase file.
 
@@ -17,7 +17,7 @@ Counts are derived from task checklists in `docs/implementation/phases/`. Do not
 | 07 Storage/Config | COMPLETED | 11 | 11 | Quota/resize/persistence, references, file browser, path safety and `.hostingignore` verified; deployment protected paths/orphan cleanup remain |
 | 08 Networking/SSL | COMPLETED | 10 | 10 | Traefik routing, platform subdomains, ACME HTTP-01/DNS-01, wildcard/custom certs, exposure UI verified |
 | 09 Deployment/CLI | COMPLETED | 10 | 10 | Isolated builder, Node pipeline, health rollback, UI/CLI, retention and failure tests verified |
-| 10 Observability | IN_PROGRESS | 1 | 10 | Control-plane metrics + in-app notifications verified; logs/terminal/workload metrics pending |
+| 10 Observability | COMPLETED | 10 | 10 | Logs, metrics, WebSocket terminal, Loki/Prometheus, providers and alerts verified |
 | 11 Backups | IN_PROGRESS | 0 | 9 | MinIO put/get/checksum E2E verified; backup engine/restore pending |
 | 12 Shared Services | NOT_STARTED | 0 | 10 | — |
 | 13 Billing | IN_PROGRESS | 1 | 10 | Simulator wallet top-up/callbacks/UI verified; plans/invoices/entitlements/real gateway pending |
@@ -27,7 +27,7 @@ Counts are derived from task checklists in `docs/implementation/phases/`. Do not
 | 17 Production Readiness | NOT_STARTED | 0 | 9 | — |
 | 18 Final Audit | NOT_STARTED | 0 | 7 | — |
 
-Overall: **107 / 194 tasks accepted** (55.2%). Percentages are task-count only.
+Overall: **116 / 194 tasks accepted** (59.8%). Percentages are task-count only.
 
 ## Verified in this session
 
@@ -60,6 +60,7 @@ Overall: **107 / 194 tasks accepted** (55.2%). Percentages are task-count only.
 - Deployments: real tar.gz upload → Dockerfile build → image apply on the Linux VM; built image running, build log stored. UI deploy v2 and CLI deploy v3/rollback v4 verified.
 - Phase 09 completion: isolated builder build → image export/import → runtime apply; generated Node build context; HTTP health check; failed health reverts to the previous image; build-log retention in the worker.
 - Phase 08 completion: real Traefik routes (HTTPS 200 + HSTS, HTTP 301), platform subdomain routing, route removal/restoration on exposure, Pebble ACME HTTP-01/DNS-01 issuance, wildcard routing, custom certificate validation, encrypted keys, renewal and certificate UI.
+- Phase 10 completion: real workload logs/metrics, searchable log UI, xterm WebSocket terminal with expiry/audit, Prometheus/node-exporter/Loki targets, Loki workload-log round-trip, email/webhook/SMS channels and alert evaluation.
 - Local storage persistence: XFS agent marker + container marker survived a real Lima VM reboot; quota enforcement remained active.
 
 ## Not yet implemented (do not claim)

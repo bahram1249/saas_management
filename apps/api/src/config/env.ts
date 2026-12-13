@@ -56,6 +56,10 @@ const EnvSchema = z.object({
   POWERDNS_API_KEY: z.string().optional(),
   POWERDNS_ZONE: z.string().optional(),
   INTERNAL_JOBS_TOKEN: z.string().optional(),
+  LOKI_URL: z.string().url().optional(),
+  PROMETHEUS_URL: z.string().url().optional(),
+  SMS_WEBHOOK_URL: z.string().url().optional(),
+  SMS_WEBHOOK_TOKEN: z.string().optional(),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

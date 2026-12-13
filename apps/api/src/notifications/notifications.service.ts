@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { NotificationType, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.module';
+import { NotificationDeliveryService } from './notification-delivery.service';
 
 export interface NotifyInput {
   workspaceId: string;
@@ -12,7 +13,10 @@ export interface NotifyInput {
 
 @Injectable()
 export class NotificationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly delivery: NotificationDeliveryService,
+  ) {}
 
   async notify(input: NotifyInput): Promise<boolean> {
     const dedupKey = input.dedupKey ?? null;
@@ -33,7 +37,7 @@ export class NotificationsService {
     });
     if (recent >= 20) return false;
     try {
-      await this.prisma.notification.create({
+      const notification = await this.prisma.notification.create({
         data: {
           workspaceId: input.workspaceId,
           userId: input.userId ?? null,
@@ -44,6 +48,7 @@ export class NotificationsService {
           dedupKey,
         },
       });
+      await this.delivery.deliver(notification).catch(() => undefined);
       return true;
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {

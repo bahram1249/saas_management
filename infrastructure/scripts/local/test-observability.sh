@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Verify the control-plane Prometheus scrape end to end.
+# Verify the control-plane Prometheus scrape, node/Loki targets and Loki
+# ingestion end to end.
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 
@@ -7,7 +8,7 @@ PROMETHEUS_URL="${PROMETHEUS_URL:-http://localhost:9090}"
 
 cleanup() {
   docker compose -f "${REPO_ROOT}/infrastructure/docker/compose.dev.yml" --profile observability \
-    stop prometheus >/dev/null 2>&1 || true
+    stop prometheus loki node-exporter >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
@@ -20,9 +21,9 @@ if ! curl -fsSL "http://127.0.0.1:4000/api/metrics" | grep -q 'abarhost_http_req
   exit 1
 fi
 
-info "Starting Prometheus profile..."
+info "Starting observability profile..."
 docker compose -f "${REPO_ROOT}/infrastructure/docker/compose.dev.yml" --profile observability \
-  up -d prometheus >/dev/null
+  up -d prometheus loki node-exporter >/dev/null
 
 for _ in $(seq 1 30); do
   if curl -fsS "${PROMETHEUS_URL}/-/ready" >/dev/null 2>&1; then break; fi
@@ -38,7 +39,7 @@ fi
 curl -fsS "${API_URL}/api/health" >/dev/null
 sleep 16
 
-info "Checking the scrape target and control-plane counter..."
+info "Checking scrape targets and control-plane counter..."
 python3 - "$PROMETHEUS_URL" <<'PY'
 import json
 import sys
@@ -56,15 +57,45 @@ def query(expression: str):
     return data["data"]["result"]
 
 
-up = query('up{job="abarhost-api"}')
-assert up, "Prometheus has no abarhost-api target"
-assert up[0]["value"][1] == "1", f"target is not up: {up}"
+for job in ("abarhost-api", "abarhost-node", "abarhost-loki"):
+    up = query(f'up{{job="{job}"}}')
+    assert up, f"Prometheus has no {job} target"
+    assert up[0]["value"][1] == "1", f"{job} target is not up: {up}"
 
 counter = query('abarhost_http_requests_total')
 assert counter, "abarhost_http_requests_total was not scraped"
 labels = counter[0].get("metric", {})
 assert "workspace" not in json.dumps(labels).lower(), "unexpected tenant label"
-print("PASS Prometheus scrapes /api/metrics (target up, control-plane counter present)")
+print("PASS Prometheus scrapes API, node-exporter and Loki targets")
 PY
 
-ok "PASS observability scrape verified at ${PROMETHEUS_URL}."
+info "Pushing and querying a Loki log line..."
+NOW_NS=$(python3 -c 'import time; print(time.time_ns())')
+curl -fsS -X POST "http://localhost:3100/loki/api/v1/push" \
+  -H 'Content-Type: application/json' \
+  -d "{\"streams\":[{\"stream\":{\"job\":\"abarhost-observability-test\"},\"values\":[[\"${NOW_NS}\",\"loki-e2e-ok\"]]}]}" >/dev/null
+sleep 2
+NOW_NS="$NOW_NS" python3 - <<'PY'
+import json
+import os
+import urllib.parse
+import urllib.request
+
+end = int(os.environ["NOW_NS"]) + 5_000_000_000
+start = int(os.environ["NOW_NS"]) - 5_000_000_000
+params = urllib.parse.urlencode(
+    {
+        "query": '{job="abarhost-observability-test"}',
+        "limit": "10",
+        "start": str(start),
+        "end": str(end),
+    }
+)
+with urllib.request.urlopen(f"http://localhost:3100/loki/api/v1/query_range?{params}") as response:
+    data = json.load(response)
+lines = [value[1] for stream in data["data"]["result"] for value in stream["values"]]
+assert "loki-e2e-ok" in lines, f"Loki did not return the pushed line: {lines}"
+print("PASS Loki accepted and returned a pushed log line")
+PY
+
+ok "PASS observability scrape and Loki ingestion verified at ${PROMETHEUS_URL}."

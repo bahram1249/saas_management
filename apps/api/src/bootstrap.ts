@@ -7,6 +7,7 @@ import { AppException, ErrorDetail, ErrorCodes } from './common/app-exception';
 import { AllExceptionsFilter } from './common/all-exceptions.filter';
 import { requestIdMiddleware } from './common/request-id.middleware';
 import { requestLogger } from './common/request-logger.middleware';
+import { WsAdapter } from '@nestjs/platform-ws';
 import { parseOrigins } from './config/env';
 
 function flattenValidationErrors(errors: ValidationError[], parent = ''): ErrorDetail[] {
@@ -60,6 +61,7 @@ export function configureApp(app: INestApplication, config: ConfigService): void
     }),
   );
   app.useGlobalFilters(new AllExceptionsFilter());
+  app.useWebSocketAdapter(new WsAdapter(app));
 
   const docsEnabled =
     config.get<boolean>('ENABLE_API_DOCS') === true ||

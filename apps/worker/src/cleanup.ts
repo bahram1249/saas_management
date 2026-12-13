@@ -12,6 +12,9 @@ export interface CleanupResult {
   buildLogs: number;
   staleDomains: number;
   expiredCertificates: number;
+  serviceLogs: number;
+  serviceMetrics: number;
+  terminalSessions: number;
 }
 
 /**
@@ -34,6 +37,7 @@ export async function runCleanup(
   );
 
   const domainCutoff = new Date(now.getTime() - 7 * DAY_MS);
+  const logCutoff = new Date(now.getTime() - 7 * DAY_MS);
   const [
     sessions,
     resetTokens,
@@ -43,6 +47,9 @@ export async function runCleanup(
     buildLogs,
     staleDomains,
     expiredCertificates,
+    serviceLogs,
+    serviceMetrics,
+    terminalSessions,
   ] = await prisma.$transaction([
     prisma.session.deleteMany({
       where: {
@@ -82,6 +89,9 @@ export async function runCleanup(
       where: { status: 'ISSUED', expiresAt: { lt: now } },
       data: { status: 'EXPIRED' },
     }),
+    prisma.serviceLog.deleteMany({ where: { createdAt: { lt: logCutoff } } }),
+    prisma.serviceMetric.deleteMany({ where: { sampledAt: { lt: logCutoff } } }),
+    prisma.terminalSession.deleteMany({ where: { expiresAt: { lt: logCutoff } } }),
   ]);
 
   return {
@@ -93,5 +103,8 @@ export async function runCleanup(
     buildLogs: buildLogs.count,
     staleDomains: staleDomains.count,
     expiredCertificates: expiredCertificates.count,
+    serviceLogs: serviceLogs.count,
+    serviceMetrics: serviceMetrics.count,
+    terminalSessions: terminalSessions.count,
   };
 }

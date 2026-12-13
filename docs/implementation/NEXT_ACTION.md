@@ -1,12 +1,12 @@
 # Next Action
 
-Current phase: **10 — Logs, Terminal, Monitoring and Notifications (IN_PROGRESS)**
-Next task: **Workload logs, terminal, metrics and alerts**
+Current phase: **11 — Backup and Restore (IN_PROGRESS)**
+Next task: **Backup policies, adapters, restore and retention**
 
 ## Concrete next steps
 
-1. Phase 10: workload log ingestion/viewer, WebSocket terminal, Loki/Alloy/cAdvisor metrics, charts, alert evaluation and provider delivery.
-2. Phase 11: backup policies/adapters, encryption, restore pipeline, retention, UI and restore drills.
+1. Phase 11: backup policies/adapters, encryption, restore pipeline, retention, UI and restore drills.
+2. Phase 12: shared managed services (SQL Server, object storage allocations, quotas, suspension, migration, cost allocation).
 3. Phase 11: backup policies/adapters, encryption, restore pipeline, retention, UI and restore drills.
 4. Phase 12: shared managed services (SQL Server, object storage allocations, quotas, suspension, migration, cost allocation).
 5. Phase 13: plans/entitlements, invoices, manual payments, renewal/grace, upgrades/refunds, billing UI and reconciliation.

@@ -77,6 +77,35 @@ services:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - abarhost_prometheus:/prometheus
 
+
+  loki:
+    image: grafana/loki:3.4.2
+    container_name: abarhost-loki
+    profiles: ["observability"]
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/config.yml"]
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./loki/loki-config.yml:/etc/loki/config.yml:ro
+      - abarhost_loki:/loki
+
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    container_name: abarhost-node-exporter
+    profiles: ["observability"]
+    restart: unless-stopped
+    ports:
+      - "9100:9100"
+    command:
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+      - --path.rootfs=/rootfs
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+
   minio:
     image: pgsty/minio:latest
     container_name: abarhost-minio
@@ -113,4 +142,5 @@ volumes:
   abarhost_redis:
   abarhost_mailpit:
   abarhost_prometheus:
+  abarhost_loki:
   abarhost_minio:

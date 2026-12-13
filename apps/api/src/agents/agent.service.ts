@@ -126,6 +126,10 @@ export class AgentService {
   }
 
   async heartbeat(context: AgentContext, dto: AgentHeartbeatDto) {
+    const previous = await this.prisma.infrastructureServer.findUnique({
+      where: { id: context.serverId },
+      select: { status: true },
+    });
     const data: Prisma.InfrastructureServerUpdateInput = {
       status: 'ONLINE',
       lastHeartbeatAt: new Date(),
@@ -154,6 +158,17 @@ export class AgentService {
 
     if (dto.containers?.length) {
       await this.reconcileContainers(context.serverId, dto.containers);
+    }
+    if (previous?.status !== 'ONLINE') {
+      const domain = await this.prisma.domain.findFirst({
+        where: { service: { serverId: context.serverId, publiclyExposed: true, deletedAt: null } },
+        select: { workspaceId: true },
+      });
+      if (domain) {
+        await this.routing
+          .requestReconcile(context.serverId, domain.workspaceId)
+          .catch(() => undefined);
+      }
     }
 
     return {
@@ -495,6 +510,7 @@ export class AgentService {
     dto: OperationResultDto,
   ): Promise<void> {
     if (targetType !== 'service' || !serviceId) return;
+    if (type === 'FETCH_LOGS' || type === 'FETCH_METRICS' || type === 'EXEC_COMMAND') return;
     const service = await this.prisma.service.findUnique({
       where: { id: serviceId },
       select: {

@@ -34,6 +34,7 @@ model User {
   notifications       Notification[]
   paymentsRecorded    Payment[]            @relation("PaymentRecorder")
   workspacesCreated   Workspace[]          @relation("WorkspaceCreator")
+  terminalSessions    TerminalSession[]
 }
 
 model EmailVerificationToken {
@@ -117,6 +118,11 @@ model Workspace {
   notifications    Notification[]
   operations       Operation[]
   managedAllocations ManagedAllocation[]
+  serviceLogs      ServiceLog[]
+  serviceMetrics   ServiceMetric[]
+  alertRules       AlertRule[]
+  notificationChannels NotificationChannel[]
+  terminalSessions TerminalSession[]
 }
 
 model Membership {
@@ -262,6 +268,10 @@ model Service {
   domains        Domain[]
   backups        Backup[]
   managedAllocations ManagedAllocation[]
+  logs           ServiceLog[]
+  metrics        ServiceMetric[]
+  alertRules     AlertRule[]
+  terminalSessions TerminalSession[]
 
   @@unique([environmentId, slug])
   @@index([workspaceId, projectId])
@@ -394,6 +404,9 @@ enum OperationType {
   SUSPEND_SERVICE
   MIGRATE_SERVICE
   AGENT_PROBE
+  FETCH_LOGS
+  FETCH_METRICS
+  EXEC_COMMAND
 }
 
 enum OperationStatus {
@@ -936,4 +949,113 @@ model AuditEvent {
 
   @@index([workspaceId, createdAt])
   @@index([actorUserId, createdAt])
+}
+
+enum LogStream {
+  STDOUT
+  STDERR
+}
+
+model ServiceLog {
+  id          String    @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  serviceId   String
+  service     Service   @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  stream      LogStream @default(STDOUT)
+  line        String
+  loggedAt    DateTime
+  createdAt   DateTime  @default(now())
+
+  @@index([serviceId, loggedAt])
+  @@index([workspaceId, createdAt])
+}
+
+model ServiceMetric {
+  id                String    @id @default(cuid())
+  workspaceId       String
+  workspace         Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  serviceId         String
+  service           Service   @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  cpuPercent        Float
+  memoryBytes       BigInt
+  memoryLimitBytes  BigInt
+  networkRxBytes    BigInt    @default(0)
+  networkTxBytes    BigInt    @default(0)
+  pids              Int       @default(0)
+  sampledAt         DateTime
+  createdAt         DateTime  @default(now())
+
+  @@index([serviceId, sampledAt])
+  @@index([workspaceId, createdAt])
+}
+
+enum AlertMetric {
+  CPU_PERCENT
+  MEMORY_PERCENT
+}
+
+enum AlertComparator {
+  ABOVE
+  BELOW
+}
+
+model AlertRule {
+  id            String          @id @default(cuid())
+  workspaceId   String
+  workspace     Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  serviceId     String?
+  service       Service?        @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  name          String
+  metric        AlertMetric
+  comparator    AlertComparator @default(ABOVE)
+  threshold     Float
+  windowMinutes Int             @default(5)
+  enabled       Boolean         @default(true)
+  createdById   String?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  @@index([workspaceId])
+  @@index([serviceId])
+}
+
+enum NotificationChannelType {
+  EMAIL
+  WEBHOOK
+  SMS
+}
+
+model NotificationChannel {
+  id              String                  @id @default(cuid())
+  workspaceId     String
+  workspace       Workspace               @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  type            NotificationChannelType
+  target          String
+  enabled         Boolean                 @default(true)
+  secretEncrypted String?
+  createdById     String?
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+
+  @@unique([workspaceId, type, target])
+  @@index([workspaceId])
+}
+
+model TerminalSession {
+  id            String    @id @default(cuid())
+  workspaceId   String
+  workspace     Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  serviceId     String
+  service       Service   @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash     String
+  expiresAt     DateTime
+  closedAt      DateTime?
+  lastCommandAt DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([workspaceId, createdAt])
+  @@index([expiresAt])
 }

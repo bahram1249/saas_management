@@ -582,3 +582,215 @@ func splitImage(image string) (string, string) {
 	}
 	return image, "latest"
 }
+
+// LogLine is a single container log line with its stream and timestamp.
+type LogLine struct {
+	Stream    string    `json:"stream"`
+	Line      string    `json:"line"`
+	Timestamp time.Time `json:"timestamp"`
+}
+
+// Logs fetches the most recent container logs and demultiplexes the Docker
+// stream format into individual lines. Timestamps are requested from Docker so
+// retention and ordering stay deterministic.
+func (c *Client) Logs(ctx context.Context, id string, tail int) ([]LogLine, error) {
+	if tail <= 0 || tail > 2000 {
+		tail = 500
+	}
+	query := url.Values{}
+	query.Set("stdout", "1")
+	query.Set("stderr", "1")
+	query.Set("timestamps", "1")
+	query.Set("tail", strconv.Itoa(tail))
+	request, err := c.request(ctx, http.MethodGet, "/containers/"+id+"/logs?"+query.Encode(), nil)
+	if err != nil {
+		return nil, err
+	}
+	response, err := c.http.Do(request)
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode >= 400 {
+		return nil, apiError(response)
+	}
+	data, err := io.ReadAll(io.LimitReader(response.Body, 2<<20))
+	if err != nil {
+		return nil, err
+	}
+	return parseLogStream(data), nil
+}
+
+func parseLogStream(data []byte) []LogLine {
+	var lines []LogLine
+	appendText := func(stream string, text string) {
+		for _, raw := range strings.Split(text, "\n") {
+			raw = strings.TrimRight(raw, "\r")
+			if raw == "" {
+				continue
+			}
+			timestamp := time.Now().UTC()
+			line := raw
+			if space := strings.IndexByte(raw, ' '); space > 0 {
+				if parsed, err := time.Parse(time.RFC3339Nano, raw[:space]); err == nil {
+					timestamp = parsed
+					line = raw[space+1:]
+				}
+			}
+			lines = append(lines, LogLine{Stream: stream, Line: line, Timestamp: timestamp})
+		}
+	}
+	offset := 0
+	for offset+8 <= len(data) {
+		streamType := data[offset]
+		size := int(data[offset+4])<<24 | int(data[offset+5])<<16 | int(data[offset+6])<<8 | int(data[offset+7])
+		if (streamType != 1 && streamType != 2) || size < 0 || offset+8+size > len(data) {
+			// Not a multiplexed stream; treat the whole payload as stdout.
+			appendText("stdout", string(data))
+			return lines
+		}
+		stream := "stdout"
+		if streamType == 2 {
+			stream = "stderr"
+		}
+		appendText(stream, string(data[offset+8:offset+8+size]))
+		offset += 8 + size
+	}
+	if offset < len(data) {
+		appendText("stdout", string(data[offset:]))
+	}
+	return lines
+}
+
+// Metrics is a point-in-time container resource sample.
+type Metrics struct {
+	CPUPercent       float64 `json:"cpuPercent"`
+	MemoryBytes      int64   `json:"memoryBytes"`
+	MemoryLimitBytes int64   `json:"memoryLimitBytes"`
+	NetworkRxBytes   int64   `json:"networkRxBytes"`
+	NetworkTxBytes   int64   `json:"networkTxBytes"`
+	Pids             int64   `json:"pids"`
+	SampledAt        string  `json:"sampledAt"`
+}
+
+func (c *Client) Metrics(ctx context.Context, id string) (Metrics, error) {
+	var payload struct {
+		CPUStats struct {
+			CPUUsage struct {
+				TotalUsage int64 `json:"total_usage"`
+			} `json:"cpu_usage"`
+			SystemCPUUsage int64   `json:"system_cpu_usage"`
+			OnlineCPUs     int     `json:"online_cpus"`
+			PercpuUsage    []int64 `json:"percpu_usage"`
+		} `json:"cpu_stats"`
+		PreCPUStats struct {
+			CPUUsage struct {
+				TotalUsage int64 `json:"total_usage"`
+			} `json:"cpu_usage"`
+			SystemCPUUsage int64 `json:"system_cpu_usage"`
+		} `json:"precpu_stats"`
+		MemoryStats struct {
+			Usage int64            `json:"usage"`
+			Limit int64            `json:"limit"`
+			Stats map[string]int64 `json:"stats"`
+		} `json:"memory_stats"`
+		PidsStats struct {
+			Current int64 `json:"current"`
+		} `json:"pids_stats"`
+		Networks map[string]struct {
+			RxBytes int64 `json:"rx_bytes"`
+			TxBytes int64 `json:"tx_bytes"`
+		} `json:"networks"`
+	}
+	query := url.Values{}
+	query.Set("stream", "false")
+	query.Set("one-shot", "true")
+	if err := c.do(ctx, http.MethodGet, "/containers/"+id+"/stats?"+query.Encode(), nil, &payload); err != nil {
+		return Metrics{}, err
+	}
+	cpuDelta := payload.CPUStats.CPUUsage.TotalUsage - payload.PreCPUStats.CPUUsage.TotalUsage
+	systemDelta := payload.CPUStats.SystemCPUUsage - payload.PreCPUStats.SystemCPUUsage
+	online := payload.CPUStats.OnlineCPUs
+	if online <= 0 {
+		online = len(payload.CPUStats.PercpuUsage)
+	}
+	if online <= 0 {
+		online = 1
+	}
+	cpuPercent := 0.0
+	if systemDelta > 0 && cpuDelta > 0 {
+		cpuPercent = (float64(cpuDelta) / float64(systemDelta)) * float64(online) * 100
+	}
+	memory := payload.MemoryStats.Usage
+	if cache, ok := payload.MemoryStats.Stats["inactive_file"]; ok && cache > 0 && memory > cache {
+		memory -= cache
+	}
+	var rx, tx int64
+	for _, network := range payload.Networks {
+		rx += network.RxBytes
+		tx += network.TxBytes
+	}
+	return Metrics{
+		CPUPercent:       cpuPercent,
+		MemoryBytes:      memory,
+		MemoryLimitBytes: payload.MemoryStats.Limit,
+		NetworkRxBytes:   rx,
+		NetworkTxBytes:   tx,
+		Pids:             payload.PidsStats.Current,
+		SampledAt:        time.Now().UTC().Format(time.RFC3339),
+	}, nil
+}
+
+// ExecResult is the captured output of a non-interactive exec.
+type ExecResult struct {
+	Output   string `json:"output"`
+	ExitCode int    `json:"exitCode"`
+}
+
+func (c *Client) Exec(ctx context.Context, containerID, command string) (ExecResult, error) {
+	createBody := map[string]any{
+		"AttachStdout": true,
+		"AttachStderr": true,
+		"Tty":          false,
+		"Cmd":          []string{"/bin/sh", "-c", command},
+	}
+	var created struct {
+		ID string `json:"Id"`
+	}
+	if err := c.do(ctx, http.MethodPost, "/containers/"+containerID+"/exec", createBody, &created); err != nil {
+		return ExecResult{}, err
+	}
+	if created.ID == "" {
+		return ExecResult{}, errors.New("docker did not return an exec id")
+	}
+	request, err := c.request(ctx, http.MethodPost, "/exec/"+created.ID+"/start", map[string]any{
+		"Detach": false,
+		"Tty":    false,
+	})
+	if err != nil {
+		return ExecResult{}, err
+	}
+	request.Header.Set("Content-Type", "application/json")
+	response, err := c.http.Do(request)
+	if err != nil {
+		return ExecResult{}, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode >= 400 {
+		return ExecResult{}, apiError(response)
+	}
+	data, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
+	if err != nil {
+		return ExecResult{}, err
+	}
+	var output strings.Builder
+	for _, line := range parseLogStream(data) {
+		output.WriteString(line.Line)
+		output.WriteByte('\n')
+	}
+	var inspected struct {
+		ExitCode int `json:"ExitCode"`
+	}
+	_ = c.do(ctx, http.MethodGet, "/exec/"+created.ID+"/json", nil, &inspected)
+	return ExecResult{Output: strings.TrimRight(output.String(), "\n"), ExitCode: inspected.ExitCode}, nil
+}
