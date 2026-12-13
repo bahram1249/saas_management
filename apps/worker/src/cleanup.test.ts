@@ -16,6 +16,7 @@ describe('runCleanup', () => {
       invitation: { deleteMany: reply('invitation', 3) },
       operation: { updateMany: reply('operation', 4) },
       agentNonce: { deleteMany: reply('agentNonce', 5) },
+      deployment: { updateMany: reply('deployment', 6) },
     } as unknown as PrismaClient;
 
     const now = new Date('2026-12-12T00:00:00.000Z');
@@ -27,6 +28,7 @@ describe('runCleanup', () => {
       invitations: 3,
       staleOperations: 4,
       agentNonces: 5,
+      buildLogs: 6,
     });
     const tables = calls.map((call) => call.table);
     expect(tables).toEqual([
@@ -35,6 +37,7 @@ describe('runCleanup', () => {
       'invitation',
       'operation',
       'agentNonce',
+      'deployment',
     ]);
     expect(tables).not.toContain('invoice');
     expect(tables).not.toContain('walletTransaction');

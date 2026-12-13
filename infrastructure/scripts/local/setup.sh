@@ -142,6 +142,7 @@ Wants=network-online.target docker.service
 
 [Service]
 Type=simple
+Environment=ABARHOST_BUILDER_DOCKER_HOST=tcp://host.lima.internal:2375
 ExecStart=/usr/local/bin/abarhost-agent run --control-plane http://host.lima.internal:4000 --state-dir /var/lib/abarhost-agent
 Restart=always
 RestartSec=5

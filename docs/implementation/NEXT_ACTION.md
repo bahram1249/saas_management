@@ -1,19 +1,17 @@
 # Next Action
 
-Current phase: **09 — Deployment and CLI (IN_PROGRESS)**
-Next task: **Isolated builder, Node pipeline and health checks**
+Current phase: **08 — Networking, Domains, DNS and SSL (IN_PROGRESS)**
+Next task: **Traefik routing, ACME issuance and certificate UI**
 
 ## Concrete next steps
 
-1. Wire the verified builder VM into `DEPLOY_RELEASE`, add the Node/Nest/Next build pipeline and health verification; deployment UI/history/CLI/rollback are verified.
-2. Finish deployment-side protected paths and orphan reconciliation (Phase 07), then Phase 09 deployment engine.
-3. Add admin template UI and final marketplace stepper polish.
-4. Enable PostgreSQL and verify a real database service on the Linux VM; keep SQL Server/MinIO licensing/availability explicit.
-5. Enroll the VM agent against the host control plane and run a real `CREATE_VOLUME` → `CREATE_SERVICE` journey inside the VM (closes BLK-010).
-6. Complete Phase 07 orphan reconciliation, protected-path/file-browser/service-reference tasks.
-7. Wire the builder VM into the Phase 09 deployment engine (source upload, buildx, registry, rollback).
-8. Continue Phase 08: stale-claim expiry, Traefik route reconciliation, Pebble ACME issuance and certificate state UI. Then add workload logs/metrics (Loki/Alloy/cAdvisor) and the backup/restore engine. Local MinIO storage is verified, but no backup policies/restores exist. The payment simulator is implemented (wallet top-up only, no plans/invoices/entitlements/real gateway); the baseline security suite exists, with SSRF/archive/terminal/billing/dependency checks remaining. Domain ownership and email verification are implemented and locally verified; production DNS/ACME and SMTP remain external.
-9. Add volume resize browser verification and offline-install verification (`pnpm install --offline`) to the E2E matrix.
+1. Phase 08: platform subdomains, Traefik route reconciliation, Pebble ACME issuance/renewal, custom certificates, exposure controls and routing tests.
+2. Phase 10: workload log ingestion/viewer, WebSocket terminal, Loki/Alloy/cAdvisor metrics, charts, alert evaluation and provider delivery.
+3. Phase 11: backup policies/adapters, encryption, restore pipeline, retention, UI and restore drills.
+4. Phase 12: shared managed services (SQL Server, object storage allocations, quotas, suspension, migration, cost allocation).
+5. Phase 13: plans/entitlements, invoices, manual payments, renewal/grace, upgrades/refunds, billing UI and reconciliation.
+6. Phases 14–18: admin platform, customer experience, advanced features, production readiness and final audit.
+7. Keep E2E matrix, blockers and changelog current after each verified slice.
 
 ## Verification commands
 

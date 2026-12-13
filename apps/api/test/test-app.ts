@@ -14,6 +14,8 @@ export interface TestContext {
   server: unknown;
 }
 
+process.env.THROTTLE_DISABLED = 'true';
+
 export async function createTestApp(): Promise<TestContext> {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
   const app = moduleRef.createNestApplication({ logger: false });

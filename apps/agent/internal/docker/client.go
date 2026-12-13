@@ -163,6 +163,56 @@ func (c *Client) BuildImage(ctx context.Context, contextTarGz []byte, tag string
 	return logs.String(), nil
 }
 
+// ExportImage streams an image (including layers) as a docker-save tar archive.
+// The caller must close the returned reader.
+func (c *Client) ExportImage(ctx context.Context, image string) (io.ReadCloser, error) {
+	request, err := c.request(ctx, http.MethodGet, "/images/"+url.PathEscape(image)+"/get", nil)
+	if err != nil {
+		return nil, err
+	}
+	response, err := c.http.Do(request)
+	if err != nil {
+		return nil, err
+	}
+	if response.StatusCode >= 400 {
+		defer response.Body.Close()
+		return nil, apiError(response)
+	}
+	return response.Body, nil
+}
+
+// ImportImage loads a docker-save tar archive into this daemon. This is used to
+// transfer an image built on an isolated builder to the runtime daemon without
+// exposing a registry.
+func (c *Client) ImportImage(ctx context.Context, body io.Reader) error {
+	request, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodPost,
+		c.base+"/"+apiVersion+"/images/load?quiet=1",
+		body,
+	)
+	if err != nil {
+		return err
+	}
+	request.Header.Set("Content-Type", "application/x-tar")
+	response, err := c.http.Do(request)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	if response.StatusCode >= 400 {
+		return apiError(response)
+	}
+	data, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
+	if err != nil {
+		return err
+	}
+	if bytes.Contains(data, []byte(`"error"`)) {
+		return fmt.Errorf("image load failed: %s", strings.TrimSpace(string(data)))
+	}
+	return nil
+}
+
 func (c *Client) ImageExists(ctx context.Context, image string) bool {
 	err := c.do(ctx, http.MethodGet, "/images/"+url.PathEscape(image)+"/json", nil, nil)
 	if err == nil {
@@ -215,6 +265,7 @@ type ContainerState struct {
 	ExitCode     int
 	RestartCount int
 	Health       string
+	IPAddress    string
 }
 
 type ManagedContainer struct {
@@ -349,6 +400,12 @@ func (c *Client) Inspect(ctx context.Context, id string) (ContainerState, error)
 				Status string `json:"Status"`
 			} `json:"Health"`
 		} `json:"State"`
+		NetworkSettings struct {
+			IPAddress string `json:"IPAddress"`
+			Networks  map[string]struct {
+				IPAddress string `json:"IPAddress"`
+			} `json:"Networks"`
+		} `json:"NetworkSettings"`
 	}
 	if err := c.do(ctx, http.MethodGet, "/containers/"+id+"/json", nil, &payload); err != nil {
 		return ContainerState{}, err
@@ -356,6 +413,15 @@ func (c *Client) Inspect(ctx context.Context, id string) (ContainerState, error)
 	health := ""
 	if payload.State.Health != nil {
 		health = payload.State.Health.Status
+	}
+	ip := payload.NetworkSettings.IPAddress
+	if ip == "" {
+		for _, network := range payload.NetworkSettings.Networks {
+			if network.IPAddress != "" {
+				ip = network.IPAddress
+				break
+			}
+		}
 	}
 	return ContainerState{
 		ID:           payload.ID,
@@ -365,6 +431,7 @@ func (c *Client) Inspect(ctx context.Context, id string) (ContainerState, error)
 		ExitCode:     payload.State.ExitCode,
 		RestartCount: payload.State.RestartCount,
 		Health:       health,
+		IPAddress:    ip,
 	}, nil
 }
 

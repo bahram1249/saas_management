@@ -68,6 +68,7 @@ type ServiceConfig struct {
 	CPUMillicores int               `json:"cpuMillicores"`
 	MemoryMB      int               `json:"memoryMb"`
 	InternalPort  int               `json:"internalPort"`
+	HealthPath    string            `json:"healthPath"`
 	RunAsUser     string            `json:"runAsUser"`
 	Command       []string          `json:"command"`
 	NetworkName   string            `json:"networkName"`

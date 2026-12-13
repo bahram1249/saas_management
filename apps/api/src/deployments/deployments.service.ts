@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import * as tar from 'tar';
 import { Prisma } from '@prisma/client';
@@ -151,13 +152,16 @@ export class DeploymentsService {
     const archiveKey = `${randomToken(18)}.tar.gz`;
     const archivePath = join(storage, archiveKey);
     await writeFile(archivePath, archive);
+    let buildStrategy: 'DOCKERFILE' | 'NODE';
     try {
       await this.validateArchive(archivePath);
+      buildStrategy = await this.ensureBuildContext(archivePath);
     } catch (error) {
       await rm(archivePath, { force: true });
       throw error;
     }
 
+    archive = await readFile(archivePath);
     const contentHash = createHash('sha256').update(archive).digest('hex');
     const versionCount = await this.prisma.deployment.count({ where: { serviceId } });
     const imageTag = `abarhost-deploy:${randomToken(12)}`;
@@ -218,6 +222,7 @@ export class DeploymentsService {
           serviceId,
           version: result.deployment.version,
           sizeBytes: archive.length,
+          buildStrategy,
           operationId: result.operation.id,
         },
       });
@@ -226,10 +231,91 @@ export class DeploymentsService {
         operationId: result.operation.id,
         imageTag,
         serviceId,
+        buildStrategy,
       };
     } catch (error) {
       await rm(archivePath, { force: true });
       throw error;
+    }
+  }
+
+  private async ensureBuildContext(archivePath: string): Promise<'DOCKERFILE' | 'NODE'> {
+    let hasDockerfile = false;
+    let hasPackageJson = false;
+    await tar.t({
+      file: archivePath,
+      onentry: (entry) => {
+        const name = entry.path.replaceAll('\\', '/').replace(/^\.\//, '');
+        if (name === 'Dockerfile') hasDockerfile = true;
+        if (name === 'package.json') hasPackageJson = true;
+      },
+    });
+    if (hasDockerfile) return 'DOCKERFILE';
+    if (!hasPackageJson) {
+      throw new AppException(
+        ErrorCodes.DEPLOYMENT_SOURCE_UNSAFE,
+        'Source archive must contain a Dockerfile or a Node package.json',
+        400,
+      );
+    }
+
+    const directory = await mkdtemp(join(tmpdir(), 'abarhost-build-'));
+    try {
+      await tar.x({ file: archivePath, cwd: directory });
+      let manifest: { scripts?: Record<string, string> } = {};
+      try {
+        manifest = JSON.parse(await readFile(join(directory, 'package.json'), 'utf8'));
+      } catch {
+        throw new AppException(
+          ErrorCodes.VALIDATION_FAILED,
+          'package.json could not be parsed',
+          400,
+        );
+      }
+      const has = async (name: string) =>
+        access(join(directory, name))
+          .then(() => true)
+          .catch(() => false);
+      const manager = (await has('pnpm-lock.yaml'))
+        ? 'pnpm'
+        : (await has('yarn.lock'))
+          ? 'yarn'
+          : 'npm';
+      const install =
+        manager === 'pnpm'
+          ? (await has('pnpm-lock.yaml'))
+            ? 'corepack enable && pnpm install --frozen-lockfile'
+            : 'corepack enable && pnpm install'
+          : manager === 'yarn'
+            ? (await has('yarn.lock'))
+              ? 'corepack enable && yarn install --frozen-lockfile'
+              : 'corepack enable && yarn install'
+            : (await has('package-lock.json'))
+              ? 'npm ci'
+              : 'npm install';
+      const build =
+        manager === 'pnpm' ? 'pnpm run build' : manager === 'yarn' ? 'yarn build' : 'npm run build';
+      const image = this.config.get<string>('DEPLOY_NODE_IMAGE') ?? 'node:22-alpine';
+      const dockerfile = [
+        `FROM ${image} AS build`,
+        'WORKDIR /app',
+        'ENV CI=true',
+        'COPY . .',
+        `RUN ${install}`,
+        `RUN if node -e "const p=require('./package.json');process.exit(p.scripts&&p.scripts.build?0:1)"; then ${build}; fi`,
+        `FROM ${image} AS runtime`,
+        'WORKDIR /app',
+        'ENV NODE_ENV=production',
+        'COPY --from=build /app ./',
+        'EXPOSE 3000',
+        'CMD ["sh","-c","if [ -f dist/main.js ]; then exec node dist/main.js; elif [ -f .next/standalone/server.js ]; then exec node .next/standalone/server.js; else exec npm start; fi"]',
+        '',
+      ].join('\n');
+      await writeFile(join(directory, 'Dockerfile'), dockerfile, 'utf8');
+      await tar.c({ gzip: true, file: archivePath, cwd: directory, portable: true }, ['.']);
+      return 'NODE';
+    } finally {
+      await rm(directory, { recursive: true, force: true });
     }
   }
 
@@ -521,5 +607,62 @@ export class DeploymentsService {
         finishedAt: new Date(),
       },
     });
+    const previous = await this.prisma.deployment.findFirst({
+      where: {
+        serviceId: deployment.serviceId,
+        id: { not: deploymentId },
+        status: 'SUCCEEDED',
+        artifact: { is: { imageRef: { not: null } } },
+      },
+      orderBy: { finishedAt: 'desc' },
+      select: { id: true, artifact: { select: { imageRef: true, imageDigest: true } } },
+    });
+    if (!previous?.artifact?.imageRef) return;
+    const service = await this.prisma.service.findUnique({
+      where: { id: deployment.serviceId },
+      select: { serverId: true },
+    });
+    await this.prisma.$transaction(async (tx) => {
+      await tx.service.update({
+        where: { id: deployment.serviceId },
+        data: {
+          image: previous.artifact!.imageRef,
+          imageDigest: previous.artifact?.imageDigest ?? null,
+          currentDeploymentId: previous.id,
+          runtimeStatus: 'UNHEALTHY',
+        },
+      });
+      await tx.operation.create({
+        data: {
+          workspaceId: deployment.workspaceId,
+          serverId: service?.serverId ?? null,
+          type: 'APPLY_CONFIG',
+          status: 'PENDING',
+          targetType: 'service',
+          targetId: deployment.serviceId,
+          idempotencyKey: `rollback-after-failure:${deploymentId}`,
+          correlationId: randomToken(12),
+          payload: {
+            serviceId: deployment.serviceId,
+            containerId: '',
+            containerName: '',
+            reason: 'HEALTH_CHECK_ROLLBACK',
+          } satisfies Prisma.InputJsonValue,
+        },
+      });
+    });
+    await this.notifications
+      .notify({
+        workspaceId: deployment.workspaceId,
+        type: 'DEPLOYMENT_FAILED',
+        dedupKey: `deployment-rollback:${deploymentId}`,
+        metadata: {
+          deploymentId,
+          serviceId: deployment.serviceId,
+          version: deployment.version,
+          restoredDeploymentId: previous.id,
+        },
+      })
+      .catch(() => undefined);
   }
 }

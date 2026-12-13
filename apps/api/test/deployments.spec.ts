@@ -238,6 +238,145 @@ describe('Deployments', () => {
     expect(next.body.status).toBe('QUEUED');
   });
 
+  it('generates a Node build context when no Dockerfile is present', async () => {
+    const nodeDir = await mkdtemp(join(tmpdir(), 'abarhost-node-'));
+    await writeFile(
+      join(nodeDir, 'package.json'),
+      JSON.stringify({ name: 'demo', scripts: { start: 'node server.js' } }),
+    );
+    await writeFile(join(nodeDir, 'server.js'), 'console.log("ok")\n');
+    const archivePath = join(nodeDir, 'node.tar.gz');
+    await tar.c({ gzip: true, cwd: nodeDir, file: archivePath }, ['package.json', 'server.js']);
+    const nodeArchive = (
+      await import('node:fs/promises').then((fs) => fs.readFile(archivePath))
+    ).toString('base64');
+
+    const created = await post(
+      owner,
+      `/api/workspaces/${workspaceId}/projects/${projectId}/services/${serviceId}/deployments`,
+      { sourceBase64: nodeArchive },
+    ).expect(201);
+    expect(created.body.buildStrategy).toBe('NODE');
+
+    const source = await request(httpServer as never)
+      .get(`/api/agent/deployments/${created.body.id}/source`)
+      .set(signature(agentCredential))
+      .expect(200);
+    const stored = join(nodeDir, 'stored.tar.gz');
+    await writeFile(stored, source.body as Buffer);
+    let dockerfile = false;
+    await tar.t({
+      file: stored,
+      onentry: (entry) => {
+        if (entry.path.replace(/^\.\//, '') === 'Dockerfile') dockerfile = true;
+      },
+    });
+    expect(dockerfile).toBe(true);
+    await rm(nodeDir, { recursive: true, force: true });
+  });
+
+  it('rejects an archive with neither a Dockerfile nor package.json', async () => {
+    const emptyDir = await mkdtemp(join(tmpdir(), 'abarhost-empty-'));
+    await writeFile(join(emptyDir, 'readme.txt'), 'nothing');
+    const archivePath = join(emptyDir, 'empty.tar.gz');
+    await tar.c({ gzip: true, cwd: emptyDir, file: archivePath }, ['readme.txt']);
+    const payload = (
+      await import('node:fs/promises').then((fs) => fs.readFile(archivePath))
+    ).toString('base64');
+    const rejected = await post(
+      owner,
+      `/api/workspaces/${workspaceId}/projects/${projectId}/services/${serviceId}/deployments`,
+      { sourceBase64: payload },
+    ).expect(400);
+    expect(rejected.body.error.code).toBe('DEPLOYMENT_SOURCE_UNSAFE');
+    await rm(emptyDir, { recursive: true, force: true });
+  });
+
+  it('reverts to the previous image when health verification fails', async () => {
+    const first = await post(
+      owner,
+      `/api/workspaces/${workspaceId}/projects/${projectId}/services/${serviceId}/deployments`,
+      { sourceBase64: archiveBase64 },
+    ).expect(201);
+    const buildOne = await request(httpServer as never)
+      .get('/api/agent/operations/next')
+      .set(signature(agentCredential))
+      .expect(200);
+    await request(httpServer as never)
+      .post(`/api/agent/operations/${buildOne.body.id}/result`)
+      .set(signature(agentCredential))
+      .send({
+        status: 'SUCCEEDED',
+        result: { buildLog: 'ok', imageTag: 'abarhost-deploy:one', imageDigest: 'sha256:one' },
+      })
+      .expect(200);
+    const applyOne = await request(httpServer as never)
+      .get('/api/agent/operations/next')
+      .set(signature(agentCredential))
+      .expect(200);
+    await request(httpServer as never)
+      .post(`/api/agent/operations/${applyOne.body.id}/result`)
+      .set(signature(agentCredential))
+      .send({ status: 'SUCCEEDED', result: { containerId: 'one', state: 'running' } })
+      .expect(200);
+    expect(
+      (
+        await owner.get(
+          `/api/workspaces/${workspaceId}/projects/${projectId}/services/${serviceId}/deployments/${first.body.id}`,
+        )
+      ).body.status,
+    ).toBe('SUCCEEDED');
+
+    const second = await post(
+      owner,
+      `/api/workspaces/${workspaceId}/projects/${projectId}/services/${serviceId}/deployments`,
+      { sourceBase64: archiveBase64 },
+    ).expect(201);
+    const buildTwo = await request(httpServer as never)
+      .get('/api/agent/operations/next')
+      .set(signature(agentCredential))
+      .expect(200);
+    await request(httpServer as never)
+      .post(`/api/agent/operations/${buildTwo.body.id}/result`)
+      .set(signature(agentCredential))
+      .send({
+        status: 'SUCCEEDED',
+        result: { buildLog: 'ok', imageTag: 'abarhost-deploy:two', imageDigest: 'sha256:two' },
+      })
+      .expect(200);
+    const applyTwo = await request(httpServer as never)
+      .get('/api/agent/operations/next')
+      .set(signature(agentCredential))
+      .expect(200);
+    await request(httpServer as never)
+      .post(`/api/agent/operations/${applyTwo.body.id}/result`)
+      .set(signature(agentCredential))
+      .send({
+        status: 'FAILED',
+        errorCode: 'CONTAINER_UNHEALTHY',
+        errorMessage: 'health check failed',
+      })
+      .expect(200);
+
+    const failed = await owner
+      .get(
+        `/api/workspaces/${workspaceId}/projects/${projectId}/services/${serviceId}/deployments/${second.body.id}`,
+      )
+      .expect(200);
+    expect(failed.body.status).toBe('FAILED');
+    expect(failed.body.errorCode).toBe('CONTAINER_START_FAILED');
+    const service = await prisma.service.findUniqueOrThrow({ where: { id: serviceId } });
+    expect(service.image).toBe('abarhost-deploy:one');
+    expect(service.currentDeploymentId).toBe(first.body.id);
+    const rollbackOp = await request(httpServer as never)
+      .get('/api/agent/operations/next')
+      .set(signature(agentCredential))
+      .expect(200);
+    expect(rollbackOp.body.type).toBe('APPLY_CONFIG');
+    expect(rollbackOp.body.payload.reason).toBe('HEALTH_CHECK_ROLLBACK');
+    expect(rollbackOp.body.payload.deploymentId).toBeUndefined();
+  });
+
   it('rejects invalid and unsafe archives', async () => {
     const invalid = await post(
       owner,

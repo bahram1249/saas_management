@@ -1,7 +1,7 @@
 # Implementation Progress
 
 Last updated: 2026-12-13
-Current phase: **06 — Service Marketplace and Runtime Management (IN_PROGRESS)**
+Current phase: **08 — Networking, Domains, DNS and SSL (IN_PROGRESS)**
 
 Counts are derived from task checklists in `docs/implementation/phases/`. Do not round up. A phase marked COMPLETED has verified acceptance evidence in its phase file.
 
@@ -16,7 +16,7 @@ Counts are derived from task checklists in `docs/implementation/phases/`. Do not
 | 06 Marketplace | IN_PROGRESS | 9 | 10 | Stateless + PostgreSQL credentials/volume sequencing verified; Node build config deferred to 09 |
 | 07 Storage/Config | COMPLETED | 11 | 11 | Quota/resize/persistence, references, file browser, path safety and `.hostingignore` verified; deployment protected paths/orphan cleanup remain |
 | 08 Networking/SSL | IN_PROGRESS | 2 | 10 | DNS TXT + private env networks/DNS verified; Traefik/ACME pending |
-| 09 Deployment/CLI | IN_PROGRESS | 6 | 10 | Source→build→apply, UI/history, CLI and rollback verified; isolated builder/Node pipeline/health pending |
+| 09 Deployment/CLI | COMPLETED | 10 | 10 | Isolated builder, Node pipeline, health rollback, UI/CLI, retention and failure tests verified |
 | 10 Observability | IN_PROGRESS | 1 | 10 | Control-plane metrics + in-app notifications verified; logs/terminal/workload metrics pending |
 | 11 Backups | IN_PROGRESS | 0 | 9 | MinIO put/get/checksum E2E verified; backup engine/restore pending |
 | 12 Shared Services | NOT_STARTED | 0 | 10 | — |
@@ -27,7 +27,7 @@ Counts are derived from task checklists in `docs/implementation/phases/`. Do not
 | 17 Production Readiness | NOT_STARTED | 0 | 9 | — |
 | 18 Final Audit | NOT_STARTED | 0 | 7 | — |
 
-Overall: **95 / 194 tasks accepted** (49.0%). Percentages are task-count only.
+Overall: **99 / 194 tasks accepted** (51.0%). Percentages are task-count only.
 
 ## Verified in this session
 
@@ -58,6 +58,7 @@ Overall: **95 / 194 tasks accepted** (49.0%). Percentages are task-count only.
 - File browser: real PostgreSQL volume listed/read/uploaded/deleted through the UI; path traversal and symlink escapes rejected.
 - Notifications: real service failure created a deduplicated notification; UI displayed it and marked read.
 - Deployments: real tar.gz upload → Dockerfile build → image apply on the Linux VM; built image running, build log stored. UI deploy v2 and CLI deploy v3/rollback v4 verified.
+- Phase 09 completion: isolated builder build → image export/import → runtime apply; generated Node build context; HTTP health check; failed health reverts to the previous image; build-log retention in the worker.
 - Local storage persistence: XFS agent marker + container marker survived a real Lima VM reboot; quota enforcement remained active.
 
 ## Not yet implemented (do not claim)

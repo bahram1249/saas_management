@@ -7,6 +7,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"os/signal"
 	"strconv"
@@ -149,6 +151,22 @@ func run(args []string) error {
 	caps := systeminfo.Detect(version, *stateDir)
 	volumeManager := storage.New("")
 	dockerClient, dockerErr := docker.New("")
+	builderClient := dockerClient
+	if builderHost := os.Getenv("ABARHOST_BUILDER_DOCKER_HOST"); builderHost != "" {
+		remote, err := docker.New(builderHost)
+		if err != nil {
+			logJSON("warn", "isolated builder is unavailable; builds will use the runtime daemon", map[string]any{"error": err.Error()})
+		} else {
+			pingContext, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			if err := remote.Ping(pingContext); err != nil {
+				logJSON("warn", "isolated builder ping failed; builds will use the runtime daemon", map[string]any{"error": err.Error()})
+			} else {
+				builderClient = remote
+				logJSON("info", "isolated builder connected", map[string]any{"host": builderHost})
+			}
+			cancel()
+		}
+	}
 	if dockerErr != nil {
 		logJSON("warn", "docker is unavailable; container operations will fail", map[string]any{"error": dockerErr.Error()})
 	} else {
@@ -164,13 +182,14 @@ func run(args []string) error {
 		"version":  version,
 		"arch":     caps.Arch,
 		"docker":   dockerClient != nil,
+		"builder":  builderClient != nil && builderClient != dockerClient,
 	})
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
 
 	if *once {
-		if _, err := heartbeatAndDrain(client, dockerClient, volumeManager, caps, state.ServerID); err != nil {
+		if _, err := heartbeatAndDrain(client, dockerClient, builderClient, volumeManager, caps, state.ServerID); err != nil {
 			return err
 		}
 		return nil
@@ -218,7 +237,7 @@ func run(args []string) error {
 			time.Sleep(2 * time.Second)
 			continue
 		}
-		execute(client, dockerClient, volumeManager, operation, caps)
+		execute(client, dockerClient, builderClient, volumeManager, operation, caps)
 	}
 }
 
@@ -238,7 +257,7 @@ func heartbeatOnce(client *controlplane.Client, dockerClient *docker.Client, cap
 	return time.Duration(interval) * time.Second, nil
 }
 
-func heartbeatAndDrain(client *controlplane.Client, dockerClient *docker.Client, volumes *storage.Manager, caps systeminfo.Capabilities, serverID string) (time.Duration, error) {
+func heartbeatAndDrain(client *controlplane.Client, dockerClient *docker.Client, builderClient *docker.Client, volumes *storage.Manager, caps systeminfo.Capabilities, serverID string) (time.Duration, error) {
 	interval, err := heartbeatOnce(client, dockerClient, caps, serverID)
 	if err != nil {
 		return 0, err
@@ -251,7 +270,7 @@ func heartbeatAndDrain(client *controlplane.Client, dockerClient *docker.Client,
 		if operation == nil {
 			break
 		}
-		execute(client, dockerClient, volumes, operation, caps)
+		execute(client, dockerClient, builderClient, volumes, operation, caps)
 	}
 	return interval, nil
 }
@@ -293,7 +312,7 @@ func collectContainers(client *docker.Client) []controlplane.ContainerReport {
 	return reports
 }
 
-func execute(client *controlplane.Client, dockerClient *docker.Client, volumes *storage.Manager, operation *controlplane.Operation, caps systeminfo.Capabilities) {
+func execute(client *controlplane.Client, dockerClient *docker.Client, builderClient *docker.Client, volumes *storage.Manager, operation *controlplane.Operation, caps systeminfo.Capabilities) {
 	logJSON("info", "executing operation", map[string]any{"operationId": operation.ID, "type": operation.Type})
 	if operation.Type == "AGENT_PROBE" {
 		report(client, operation.ID, "SUCCEEDED", map[string]any{
@@ -325,7 +344,7 @@ func execute(client *controlplane.Client, dockerClient *docker.Client, volumes *
 	case "DELETE_VOLUME_FILE":
 		deleteVolumeFile(ctx, client, volumes, operation)
 	case "DEPLOY_RELEASE":
-		deployRelease(ctx, client, dockerClient, operation)
+		deployRelease(ctx, client, dockerClient, builderClient, operation)
 	case "CREATE_SERVICE":
 		createOrApplyService(ctx, client, dockerClient, operation, false)
 	case "APPLY_CONFIG":
@@ -337,7 +356,7 @@ func execute(client *controlplane.Client, dockerClient *docker.Client, volumes *
 	}
 }
 
-func deployRelease(ctx context.Context, client *controlplane.Client, dockerClient *docker.Client, operation *controlplane.Operation) {
+func deployRelease(ctx context.Context, client *controlplane.Client, dockerClient *docker.Client, builderClient *docker.Client, operation *controlplane.Operation) {
 	deploymentID := stringValue(operation.Payload, "deploymentId")
 	imageTag := stringValue(operation.Payload, "imageTag")
 	if deploymentID == "" || imageTag == "" {
@@ -349,16 +368,35 @@ func deployRelease(ctx context.Context, client *controlplane.Client, dockerClien
 		report(client, operation.ID, "FAILED", nil, "DEPLOYMENT_SOURCE_FAILED", err.Error())
 		return
 	}
-	logs, err := dockerClient.BuildImage(ctx, source, imageTag)
+	if builderClient == nil {
+		builderClient = dockerClient
+	}
+	logs, err := builderClient.BuildImage(ctx, source, imageTag)
 	if err != nil {
 		report(client, operation.ID, "FAILED", map[string]any{"buildLog": logs}, "BUILD_FAILED", err.Error())
 		return
 	}
+	isolated := builderClient != dockerClient
+	if isolated {
+		stream, err := builderClient.ExportImage(ctx, imageTag)
+		if err != nil {
+			report(client, operation.ID, "FAILED", map[string]any{"buildLog": logs}, "BUILD_ARTIFACT_EXPORT_FAILED", err.Error())
+			return
+		}
+		err = dockerClient.ImportImage(ctx, stream)
+		_ = stream.Close()
+		if err != nil {
+			report(client, operation.ID, "FAILED", map[string]any{"buildLog": logs}, "BUILD_ARTIFACT_IMPORT_FAILED", err.Error())
+			return
+		}
+		logs += "\n[abarhost] image built on isolated builder and imported into runtime daemon\n"
+	}
 	digest, _ := dockerClient.ImageDigest(ctx, imageTag)
 	report(client, operation.ID, "SUCCEEDED", map[string]any{
-		"buildLog":    logs,
-		"imageTag":    imageTag,
-		"imageDigest": digest,
+		"buildLog":      logs,
+		"imageTag":      imageTag,
+		"imageDigest":   digest,
+		"isolatedBuild": isolated,
 	}, "", "")
 }
 
@@ -600,11 +638,60 @@ func createOrApplyService(ctx context.Context, client *controlplane.Client, dock
 		"state":         state.Status,
 		"running":       state.Running,
 		"configVersion": config.ConfigVersion,
+		"healthPath":    config.HealthPath,
 	}
 	if imageDigest != "" {
 		result["imageDigest"] = imageDigest
 	}
+	if err := waitForHealthy(ctx, dockerClient, containerID, config); err != nil {
+		report(client, operation.ID, "FAILED", result, "CONTAINER_UNHEALTHY", err.Error())
+		return
+	}
+	result["health"] = "healthy"
 	report(client, operation.ID, "SUCCEEDED", result, "", "")
+}
+
+// waitForHealthy verifies the container stays running, and when a health path
+// and internal port are configured, that HTTP traffic succeeds before a
+// deployment is marked successful.
+func waitForHealthy(ctx context.Context, dockerClient *docker.Client, containerID string, config controlplane.ServiceConfig) error {
+	started := time.Now()
+	deadline := started.Add(90 * time.Second)
+	client := &http.Client{Timeout: 3 * time.Second}
+	for {
+		state, err := dockerClient.Inspect(ctx, containerID)
+		if err != nil {
+			return err
+		}
+		if !state.Running {
+			return fmt.Errorf("container exited with code %d", state.ExitCode)
+		}
+		if state.RestartCount > 0 {
+			return fmt.Errorf("container restarted %d time(s) during startup", state.RestartCount)
+		}
+		if config.HealthPath != "" && config.InternalPort > 0 {
+			if state.IPAddress != "" {
+				address := fmt.Sprintf("http://%s:%d%s", state.IPAddress, config.InternalPort, config.HealthPath)
+				request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+				if err == nil {
+					response, requestErr := client.Do(request)
+					if requestErr == nil {
+						_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 64*1024))
+						_ = response.Body.Close()
+						if response.StatusCode < 400 {
+							return nil
+						}
+					}
+				}
+			}
+		} else if time.Since(started) >= 3*time.Second {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("health check %s did not pass within 90s", config.HealthPath)
+		}
+		time.Sleep(2 * time.Second)
+	}
 }
 
 func controlService(ctx context.Context, client *controlplane.Client, dockerClient *docker.Client, operation *controlplane.Operation) {

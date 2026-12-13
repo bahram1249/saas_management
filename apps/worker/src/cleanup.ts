@@ -9,6 +9,7 @@ export interface CleanupResult {
   invitations: number;
   staleOperations: number;
   agentNonces: number;
+  buildLogs: number;
 }
 
 /**
@@ -24,8 +25,13 @@ export async function runCleanup(
   const resetCutoff = new Date(now.getTime() - 30 * DAY_MS);
   const invitationCutoff = new Date(now.getTime() - 30 * DAY_MS);
   const operationCutoff = new Date(now.getTime() - OPERATION_TIMEOUT_MS);
+  const retentionDays = Number(process.env.BUILD_LOG_RETENTION_DAYS ?? 30);
+  const buildLogCutoff = new Date(
+    now.getTime() -
+      (Number.isFinite(retentionDays) && retentionDays > 0 ? retentionDays : 30) * DAY_MS,
+  );
 
-  const [sessions, resetTokens, invitations, staleOperations, agentNonces] =
+  const [sessions, resetTokens, invitations, staleOperations, agentNonces, buildLogs] =
     await prisma.$transaction([
       prisma.session.deleteMany({
         where: {
@@ -50,6 +56,10 @@ export async function runCleanup(
         },
       }),
       prisma.agentNonce.deleteMany({ where: { expiresAt: { lt: now } } }),
+      prisma.deployment.updateMany({
+        where: { createdAt: { lt: buildLogCutoff }, buildLog: { not: null } },
+        data: { buildLog: null },
+      }),
     ]);
 
   return {
@@ -58,5 +68,6 @@ export async function runCleanup(
     invitations: invitations.count,
     staleOperations: staleOperations.count,
     agentNonces: agentNonces.count,
+    buildLogs: buildLogs.count,
   };
 }
