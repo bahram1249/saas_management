@@ -4,6 +4,7 @@
 package docker
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -112,6 +113,56 @@ func (c *Client) PullImage(ctx context.Context, image string) error {
 
 // ImageExists reports whether the image is already present locally. This lets
 // agents use prefetched/offline images instead of requiring a registry pull.
+// BuildImage sends a gzip tar build context to the Docker daemon and returns
+// the captured build log.
+func (c *Client) BuildImage(ctx context.Context, contextTarGz []byte, tag string) (string, error) {
+	query := url.Values{}
+	query.Set("t", tag)
+	query.Set("dockerfile", "Dockerfile")
+	query.Set("rm", "1")
+	query.Set("forcerm", "1")
+	request, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodPost,
+		c.base+"/"+apiVersion+"/build?"+query.Encode(),
+		bytes.NewReader(contextTarGz),
+	)
+	if err != nil {
+		return "", err
+	}
+	request.Header.Set("Content-Type", "application/x-tar")
+	response, err := c.http.Do(request)
+	if err != nil {
+		return "", err
+	}
+	defer response.Body.Close()
+	if response.StatusCode >= 400 {
+		return "", apiError(response)
+	}
+	scanner := bufio.NewScanner(response.Body)
+	scanner.Buffer(make([]byte, 64*1024), 1024*1024)
+	var logs strings.Builder
+	for scanner.Scan() {
+		line := scanner.Bytes()
+		var event struct {
+			Stream string `json:"stream"`
+			Error  string `json:"error"`
+		}
+		if json.Unmarshal(line, &event) == nil {
+			if event.Error != "" {
+				return logs.String(), errors.New(event.Error)
+			}
+			if logs.Len() < 200*1024 {
+				logs.WriteString(event.Stream)
+			}
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return logs.String(), err
+	}
+	return logs.String(), nil
+}
+
 func (c *Client) ImageExists(ctx context.Context, image string) bool {
 	err := c.do(ctx, http.MethodGet, "/images/"+url.PathEscape(image)+"/json", nil, nil)
 	if err == nil {

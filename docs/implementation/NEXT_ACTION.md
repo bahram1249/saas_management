@@ -1,11 +1,11 @@
 # Next Action
 
-Current phase: **06 — Service Marketplace and Runtime Management (IN_PROGRESS)**
-Next task: **Node build/runtime configuration (Phase 09 dependency)**
+Current phase: **09 — Deployment and CLI (IN_PROGRESS)**
+Next task: **Isolated builder, Node pipeline, rollback and deployment UI/CLI**
 
 ## Concrete next steps
 
-1. Finish TASK-06-006 by wiring Node/Nest/Next templates to the Phase 09 build engine; do not launch empty images.
+1. Wire the verified builder VM into `DEPLOY_RELEASE`, add the Node/Nest/Next build pipeline, health verification and rollback; then deployment UI/history and CLI.
 2. Finish deployment-side protected paths and orphan reconciliation (Phase 07), then Phase 09 deployment engine.
 3. Add admin template UI and final marketplace stepper polish.
 4. Enable PostgreSQL and verify a real database service on the Linux VM; keep SQL Server/MinIO licensing/availability explicit.

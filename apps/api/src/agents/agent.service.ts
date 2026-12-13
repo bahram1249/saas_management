@@ -9,6 +9,7 @@ import type { AgentHeartbeatDto, EnrollAgentDto } from './agent.dto';
 import type { OperationResultDto } from '../infrastructure/operation.dto';
 import { VariablesService } from '../variables/variables.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { DeploymentsService } from '../deployments/deployments.service';
 
 const PROTOCOL_VERSION = 1;
 const HEARTBEAT_SECONDS = 15;
@@ -20,6 +21,7 @@ export class AgentService {
     private readonly audit: AuditService,
     private readonly variables: VariablesService,
     private readonly notifications: NotificationsService,
+    private readonly deployments: DeploymentsService,
   ) {}
 
   async enroll(dto: EnrollAgentDto) {
@@ -342,7 +344,22 @@ export class AgentService {
       },
     });
     if (updated.count === 1) {
-      await this.applyServiceResult(operation.type, operation.targetType, operation.targetId, dto);
+      await this.applyServiceResult(
+        operation.type,
+        operation.targetType,
+        operation.targetId,
+        operation.payload,
+        dto,
+      );
+      if (operation.type === 'DEPLOY_RELEASE' && operation.targetId) {
+        await this.deployments.markBuildResult(
+          operation.targetId,
+          dto.status === 'SUCCEEDED',
+          (dto.result ?? {}) as Record<string, unknown>,
+          dto.errorCode ?? undefined,
+          dto.errorMessage ?? undefined,
+        );
+      }
       await this.applyVolumeResult(
         operation.type,
         operation.targetType,
@@ -470,6 +487,7 @@ export class AgentService {
     type: string,
     targetType: string,
     serviceId: string | null,
+    payload: Prisma.JsonValue,
     dto: OperationResultDto,
   ): Promise<void> {
     if (targetType !== 'service' || !serviceId) return;
@@ -485,6 +503,9 @@ export class AgentService {
       },
     });
     if (!service) return;
+    const payloadRecord = payload as Record<string, unknown> | null;
+    const deploymentId =
+      typeof payloadRecord?.deploymentId === 'string' ? payloadRecord.deploymentId : null;
     const succeeded = dto.status === 'SUCCEEDED';
     if (type === 'DELETE_SERVICE') {
       if (!succeeded) return;
@@ -537,6 +558,13 @@ export class AgentService {
           })
           .catch(() => undefined);
       }
+      if (type === 'APPLY_CONFIG' && deploymentId) {
+        await this.deployments.markApplyResult(
+          deploymentId,
+          false,
+          dto.errorMessage ?? dto.errorCode ?? 'Container start failed',
+        );
+      }
       if (type === 'CREATE_SERVICE' && service.serverId) {
         await this.prisma.infrastructureServer
           .update({
@@ -551,6 +579,9 @@ export class AgentService {
       return;
     }
 
+    if (type === 'APPLY_CONFIG' && deploymentId) {
+      await this.deployments.markApplyResult(deploymentId, true);
+    }
     if (
       type === 'CREATE_SERVICE' ||
       type === 'APPLY_CONFIG' ||

@@ -1,6 +1,6 @@
 # Phase 09 - Deployment Engine and Professional CLI
 
-Status: NOT_STARTED
+Status: IN_PROGRESS
 
 ## Objective
 
@@ -20,18 +20,18 @@ Failed builds never replace active release; protected paths enforced server-side
 
 ## Implementation Tasks
 
-- [ ] TASK-09-001 Deployment model/queue and concurrency control
-- [ ] TASK-09-002 Source upload with traversal and size validation
+- [x] TASK-09-001 Deployment model/queue and concurrency control
+- [x] TASK-09-002 Source upload with traversal and size validation
 - [ ] TASK-09-003 Isolated builder and artifact storage
 - [ ] TASK-09-004 Managed Node/NestJS/Next.js build pipeline
-- [ ] TASK-09-005 Dockerfile/image deployment
+- [x] TASK-09-005 Dockerfile/image deployment
 - [ ] TASK-09-006 Start/health/switch/rollback
 - [ ] TASK-09-007 Build/runtime log capture and retention
 - [ ] TASK-09-008 Deployment UI and history
 - [ ] TASK-09-009 CLI deploy/link/logs/rollback
 - [ ] TASK-09-010 Failed-build and concurrent-deploy tests
 
-Task progress: 0/10 completed.
+Task progress: 3/10 completed.
 
 ## UI/UX Requirements
 
@@ -55,12 +55,19 @@ Build/deploy E2E with real Docker; CLI integration; rollback.
 
 ## Verification Results
 
-Not started.
+- Deployment queue implemented: source archive upload, deployment/version rows, `DEPLOY_RELEASE` operation, one-active-deployment guard, source download for the owning agent, build log storage, image/artifact record, and automatic `APPLY_CONFIG` after build.
+- Source validation: gzip requirement, 8 MiB compressed / 64 MiB expanded / 2000-entry bounds, absolute/traversal path rejection.
+- Real Dockerfile E2E on the Linux VM: uploaded a tar.gz with `Dockerfile` + `hello.txt`, agent streamed it to Docker build, produced `abarhost-deploy:BdySjKg540xartc9` (`sha256:842b…`), stored the build log, applied the image, and the service container is running with the built image.
+- API tests: 50 pass, including deployment concurrency, source download, build result, APPLY_CONFIG transition and final SUCCEEDED state.
+- Not implemented: isolated builder VM wiring, Node/Nest/Next build pipeline, health checks/rollback, deployment UI/history, CLI deploy/logs/rollback, failed-build and concurrent-deploy browser tests.
 
 ## Known Issues
 
-None recorded.
+- Builds run on the runtime VM Docker daemon; the verified builder VM is not wired yet (TASK-09-003 partial).
+- Artifacts are stored on the API host disk under `.local/deployments`, not object storage.
+- Build logs are captured but retention/rotation is not scheduled.
+- No rollback, health verification or deployment UI/CLI yet.
 
 ## Completion Summary
 
-Not complete.
+Not complete: 3/10 tasks. Source→Dockerfile build→apply works end to end; builder isolation, Node pipeline, health/rollback, UI/CLI and failure matrices remain.

@@ -50,6 +50,7 @@ const serviceSelect = {
   containerName: true,
   configVersion: true,
   appliedConfigVersion: true,
+  currentDeploymentId: true,
   lastError: true,
   lastStartedAt: true,
   deletedAt: true,

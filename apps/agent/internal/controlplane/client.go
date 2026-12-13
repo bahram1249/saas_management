@@ -137,6 +137,44 @@ func (c *Client) ServiceConfig(serviceID string) (ServiceConfig, error) {
 	return config, err
 }
 
+func (c *Client) DeploymentSource(deploymentID string) ([]byte, error) {
+	request, err := http.NewRequest(http.MethodGet, c.BaseURL+"/api/agent/deployments/"+deploymentID+"/source", nil)
+	if err != nil {
+		return nil, err
+	}
+	request.Header.Set("User-Agent", "abarhost-agent/0.1.0")
+	if c.Credential == "" {
+		return nil, errors.New("agent credential is missing")
+	}
+	nonce, err := randomNonce()
+	if err != nil {
+		return nil, err
+	}
+	request.Header.Set("Authorization", "Bearer "+c.Credential)
+	request.Header.Set("x-agent-timestamp", fmt.Sprintf("%d", time.Now().UnixMilli()))
+	request.Header.Set("x-agent-nonce", nonce)
+	response, err := c.HTTP.Do(request)
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(response.Body, 9<<20))
+	if err != nil {
+		return nil, err
+	}
+	if response.StatusCode >= 400 {
+		var envelope struct {
+			Error APIError `json:"error"`
+		}
+		if json.Unmarshal(data, &envelope) == nil && envelope.Error.Code != "" {
+			envelope.Error.Status = response.StatusCode
+			return nil, &envelope.Error
+		}
+		return nil, &APIError{Status: response.StatusCode, Message: http.StatusText(response.StatusCode)}
+	}
+	return data, nil
+}
+
 func (c *Client) ReportResult(operationID, status string, result map[string]any, errorCode, errorMessage string) error {
 	body := map[string]any{"status": status}
 	if result != nil {

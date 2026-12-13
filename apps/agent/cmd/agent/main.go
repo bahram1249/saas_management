@@ -324,6 +324,8 @@ func execute(client *controlplane.Client, dockerClient *docker.Client, volumes *
 		writeVolumeFile(ctx, client, volumes, operation)
 	case "DELETE_VOLUME_FILE":
 		deleteVolumeFile(ctx, client, volumes, operation)
+	case "DEPLOY_RELEASE":
+		deployRelease(ctx, client, dockerClient, operation)
 	case "CREATE_SERVICE":
 		createOrApplyService(ctx, client, dockerClient, operation, false)
 	case "APPLY_CONFIG":
@@ -333,6 +335,31 @@ func execute(client *controlplane.Client, dockerClient *docker.Client, volumes *
 	default:
 		report(client, operation.ID, "FAILED", nil, "AGENT_UNSUPPORTED_OPERATION", "This agent version does not support the requested operation.")
 	}
+}
+
+func deployRelease(ctx context.Context, client *controlplane.Client, dockerClient *docker.Client, operation *controlplane.Operation) {
+	deploymentID := stringValue(operation.Payload, "deploymentId")
+	imageTag := stringValue(operation.Payload, "imageTag")
+	if deploymentID == "" || imageTag == "" {
+		report(client, operation.ID, "FAILED", nil, "DEPLOYMENT_PAYLOAD_INVALID", "Missing deployment id or image tag")
+		return
+	}
+	source, err := client.DeploymentSource(deploymentID)
+	if err != nil {
+		report(client, operation.ID, "FAILED", nil, "DEPLOYMENT_SOURCE_FAILED", err.Error())
+		return
+	}
+	logs, err := dockerClient.BuildImage(ctx, source, imageTag)
+	if err != nil {
+		report(client, operation.ID, "FAILED", map[string]any{"buildLog": logs}, "BUILD_FAILED", err.Error())
+		return
+	}
+	digest, _ := dockerClient.ImageDigest(ctx, imageTag)
+	report(client, operation.ID, "SUCCEEDED", map[string]any{
+		"buildLog":    logs,
+		"imageTag":    imageTag,
+		"imageDigest": digest,
+	}, "", "")
 }
 
 func createVolume(ctx context.Context, client *controlplane.Client, volumes *storage.Manager, operation *controlplane.Operation) {

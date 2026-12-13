@@ -3,6 +3,7 @@ import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { AgentService } from './agent.service';
+import { DeploymentsService } from '../deployments/deployments.service';
 import { AgentHeartbeatDto, EnrollAgentDto } from './agent.dto';
 import { Public } from '../common/decorators/public.decorator';
 import { AgentAuthGuard } from './agent-auth.guard';
@@ -14,7 +15,10 @@ import { OperationResultDto } from '../infrastructure/operation.dto';
 @Public()
 @Controller('agent')
 export class AgentEnrollmentController {
-  constructor(private readonly agents: AgentService) {}
+  constructor(
+    private readonly agents: AgentService,
+    private readonly deployments: DeploymentsService,
+  ) {}
 
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('enroll')
@@ -28,7 +32,10 @@ export class AgentEnrollmentController {
 @UseGuards(AgentAuthGuard)
 @Controller('agent')
 export class AgentGatewayController {
-  constructor(private readonly agents: AgentService) {}
+  constructor(
+    private readonly agents: AgentService,
+    private readonly deployments: DeploymentsService,
+  ) {}
 
   @Post('heartbeat')
   @HttpCode(200)
@@ -39,6 +46,18 @@ export class AgentGatewayController {
   @Get('services/:serviceId/container-config')
   containerConfig(@CurrentAgent() agent: AgentContext, @Param('serviceId') serviceId: string) {
     return this.agents.containerConfig(agent.serverId, serviceId);
+  }
+
+  @Get('deployments/:deploymentId/source')
+  async deploymentSource(
+    @CurrentAgent() agent: AgentContext,
+    @Param('deploymentId') deploymentId: string,
+    @Res() response: Response,
+  ) {
+    const source = await this.deployments.sourceForAgent(agent.serverId, deploymentId);
+    response.setHeader('Content-Type', 'application/gzip');
+    response.setHeader('Content-Length', String(source.length));
+    response.send(source);
   }
 
   @Get('operations/next')

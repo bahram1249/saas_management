@@ -9,9 +9,10 @@ import { VariablesModule } from '../variables/variables.module';
 import { PrismaModule } from '../prisma/prisma.module';
 import { AuditModule } from '../audit/audit.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { DeploymentsModule } from '../deployments/deployments.module';
 
 @Module({
-  imports: [PrismaModule, AuditModule, VariablesModule, NotificationsModule],
+  imports: [PrismaModule, AuditModule, VariablesModule, NotificationsModule, DeploymentsModule],
   controllers: [AgentEnrollmentController, AgentGatewayController],
   providers: [
     AgentService,

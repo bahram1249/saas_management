@@ -493,6 +493,7 @@ model Deployment {
   imageDigest  String?
   artifactKey  String?
   contentHash  String?
+  buildLog     String?
   errorCode    String?
   errorMessage String?
   createdById  String?
