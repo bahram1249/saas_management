@@ -201,6 +201,43 @@ describe('Deployments', () => {
     expect(service.image).toContain('abarhost-deploy:');
   });
 
+  it('records a failed build and releases the deployment slot', async () => {
+    const created = await post(
+      owner,
+      `/api/workspaces/${workspaceId}/projects/${projectId}/services/${serviceId}/deployments`,
+      { sourceBase64: archiveBase64 },
+    ).expect(201);
+    const buildOp = await request(httpServer as never)
+      .get('/api/agent/operations/next')
+      .set(signature(agentCredential))
+      .expect(200);
+    await request(httpServer as never)
+      .post(`/api/agent/operations/${buildOp.body.id}/result`)
+      .set(signature(agentCredential))
+      .send({
+        status: 'FAILED',
+        result: { buildLog: 'Step 1/2 : FROM scratch\nboom' },
+        errorCode: 'BUILD_FAILED',
+        errorMessage: 'boom',
+      })
+      .expect(200);
+    const detail = await owner
+      .get(
+        `/api/workspaces/${workspaceId}/projects/${projectId}/services/${serviceId}/deployments/${created.body.id}`,
+      )
+      .expect(200);
+    expect(detail.body.status).toBe('FAILED');
+    expect(detail.body.buildLog).toContain('boom');
+    expect(detail.body.errorCode).toBe('BUILD_FAILED');
+
+    const next = await post(
+      owner,
+      `/api/workspaces/${workspaceId}/projects/${projectId}/services/${serviceId}/deployments`,
+      { sourceBase64: archiveBase64 },
+    ).expect(201);
+    expect(next.body.status).toBe('QUEUED');
+  });
+
   it('rejects invalid and unsafe archives', async () => {
     const invalid = await post(
       owner,

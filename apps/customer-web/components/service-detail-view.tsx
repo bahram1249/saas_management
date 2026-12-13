@@ -13,6 +13,7 @@ import {
   Play,
   Plus,
   RefreshCw,
+  Rocket,
   RotateCw,
   Save,
   Settings2,
@@ -52,6 +53,18 @@ type VolumeFileOperation = {
   status: string;
   result?: { entries?: VolumeFile[]; contentBase64?: string; size?: number } | null;
   errorMessage?: string | null;
+};
+
+type Deployment = {
+  id: string;
+  version: string;
+  status: string;
+  buildLog?: string | null;
+  errorCode?: string | null;
+  errorMessage?: string | null;
+  createdAt: string;
+  finishedAt?: string | null;
+  artifact?: { imageRef?: string | null; imageDigest?: string | null } | null;
 };
 
 type Volume = {
@@ -159,6 +172,12 @@ export function ServiceDetailView({
   const [fileContent, setFileContent] = useState('');
   const [fileSaving, setFileSaving] = useState(false);
   const [confirmDeleteFile, setConfirmDeleteFile] = useState(false);
+  const [deployments, setDeployments] = useState<Deployment[]>([]);
+  const [deployFile, setDeployFile] = useState<File | null>(null);
+  const [deploying, setDeploying] = useState(false);
+  const [deployError, setDeployError] = useState<string | null>(null);
+  const [deploymentLog, setDeploymentLog] = useState<Deployment | null>(null);
+  const [rollingBack, setRollingBack] = useState<string | null>(null);
   const [resizeVolumeTarget, setResizeVolumeTarget] = useState<Volume | null>(null);
   const [resizeSize, setResizeSize] = useState('');
   const [resizing, setResizing] = useState(false);
@@ -195,6 +214,17 @@ export function ServiceDetailView({
     }
   }
 
+  async function loadDeployments() {
+    try {
+      const response = await browserApi.get<{ items: Deployment[] }>(
+        `/workspaces/${workspaceId}/projects/${projectId}/services/${service.id}/deployments`,
+      );
+      setDeployments(response.items);
+    } catch (error) {
+      setDeployError(errorText(locale, error));
+    }
+  }
+
   async function loadDomains() {
     try {
       const response = await browserApi.get<{ items: Domain[] }>(
@@ -209,6 +239,7 @@ export function ServiceDetailView({
   useEffect(() => {
     void loadVariables();
     void loadDomains();
+    void loadDeployments();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scope, scopeId, service.id]);
 
@@ -227,6 +258,22 @@ export function ServiceDetailView({
     return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [volumes, router]);
+
+  useEffect(() => {
+    if (
+      !deployments.some((deployment) =>
+        ['QUEUED', 'UPLOADING', 'BUILDING', 'STARTING', 'VERIFYING'].includes(deployment.status),
+      )
+    ) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      void loadDeployments();
+      router.refresh();
+    }, 4000);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deployments, router]);
 
   const configOutOfSync = service.configVersion > service.appliedConfigVersion;
   useEffect(() => {
@@ -314,6 +361,49 @@ export function ServiceDetailView({
       setVolumeError(errorText(locale, error));
     } finally {
       setVolumeActionId(null);
+    }
+  }
+
+  async function uploadDeployment() {
+    if (!deployFile) return;
+    setDeploying(true);
+    setDeployError(null);
+    try {
+      const bytes = new Uint8Array(await deployFile.arrayBuffer());
+      let binary = '';
+      for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+      }
+      await browserApi.post(
+        `/workspaces/${workspaceId}/projects/${projectId}/services/${service.id}/deployments`,
+        { sourceBase64: btoa(binary), sourceName: deployFile.name },
+      );
+      toast.success(t('serviceDetail.deploymentQueued'));
+      setDeployFile(null);
+      await loadDeployments();
+      router.refresh();
+    } catch (error) {
+      setDeployError(errorText(locale, error));
+    } finally {
+      setDeploying(false);
+    }
+  }
+
+  async function rollbackDeployment(deployment: Deployment) {
+    setRollingBack(deployment.id);
+    setDeployError(null);
+    try {
+      await browserApi.post(
+        `/workspaces/${workspaceId}/projects/${projectId}/services/${service.id}/deployments/${deployment.id}/rollback`,
+        {},
+      );
+      toast.success(t('serviceDetail.rollbackQueued'));
+      await loadDeployments();
+      router.refresh();
+    } catch (error) {
+      setDeployError(errorText(locale, error));
+    } finally {
+      setRollingBack(null);
     }
   }
 
@@ -1159,6 +1249,35 @@ export function ServiceDetailView({
       </Dialog>
 
       <Dialog
+        open={deploymentLog !== null}
+        onClose={() => setDeploymentLog(null)}
+        title={
+          deploymentLog
+            ? `${t('serviceDetail.buildLog')} · ${deploymentLog.version}`
+            : t('serviceDetail.buildLog')
+        }
+        closeLabel={t('common.close')}
+        size="lg"
+        footer={
+          <Button variant="ghost" onClick={() => setDeploymentLog(null)}>
+            {t('common.close')}
+          </Button>
+        }
+      >
+        {deploymentLog?.errorMessage ? (
+          <Alert variant="danger" className="mb-3">
+            {deploymentLog.errorMessage}
+          </Alert>
+        ) : null}
+        <pre
+          dir="ltr"
+          className="max-h-96 overflow-auto rounded-lg border border-line bg-surface-muted p-3 font-mono text-[11px] leading-5 text-ink-soft"
+        >
+          {deploymentLog?.buildLog || t('serviceDetail.noBuildLog')}
+        </pre>
+      </Dialog>
+
+      <Dialog
         open={fileVolume !== null}
         onClose={() => setFileVolume(null)}
         title={`${t('serviceDetail.filesTitle')}${fileVolume ? ` · ${fileVolume.name}` : ''}`}
@@ -1337,6 +1456,100 @@ export function ServiceDetailView({
           </FormField>
         </form>
       </Dialog>
+
+      <Card>
+        <CardHeader className="flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle>{t('serviceDetail.deployments')}</CardTitle>
+            <p className="mt-1 text-xs text-ink-muted">{t('serviceDetail.deploymentsDesc')}</p>
+          </div>
+          {canManage ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-2 text-xs font-medium text-ink-soft hover:bg-surface-muted">
+                <Upload className="size-4" />
+                {deployFile ? deployFile.name : t('serviceDetail.chooseSource')}
+                <input
+                  type="file"
+                  accept=".tar.gz,.tgz,application/gzip"
+                  className="sr-only"
+                  onChange={(event) => setDeployFile(event.target.files?.[0] ?? null)}
+                />
+              </label>
+              <Button
+                size="sm"
+                loading={deploying}
+                disabled={!deployFile}
+                onClick={() => void uploadDeployment()}
+              >
+                {t('serviceDetail.deploy')}
+              </Button>
+            </div>
+          ) : null}
+        </CardHeader>
+        <CardContent className="space-y-3 pt-4">
+          {deployError ? <Alert variant="danger">{deployError}</Alert> : null}
+          {deployments.length === 0 ? (
+            <EmptyState
+              icon={Rocket}
+              title={t('serviceDetail.noDeployments')}
+              description={t('serviceDetail.deploymentsDesc')}
+              className="border-0 bg-transparent px-0 py-4"
+            />
+          ) : (
+            <div className="divide-y divide-line">
+              {deployments.map((deployment) => (
+                <div
+                  key={deployment.id}
+                  className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="min-w-0">
+                    <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-ink">
+                      <bdi dir="ltr" className="font-mono text-xs">
+                        {deployment.version}
+                      </bdi>
+                      <StatusPill
+                        status={deployment.status}
+                        label={
+                          dict[`serviceDetail.deploymentStatus.${deployment.status}`] ??
+                          deployment.status
+                        }
+                      />
+                      {service.currentDeploymentId === deployment.id ? (
+                        <Badge tone="accent">{t('serviceDetail.currentDeployment')}</Badge>
+                      ) : null}
+                    </p>
+                    <p className="mt-1 text-[11px] text-ink-muted">
+                      {formatRelativeTime(deployment.createdAt, locale)}
+                      {deployment.artifact?.imageRef ? (
+                        <bdi dir="ltr" className="ms-2 font-mono">
+                          {deployment.artifact.imageRef}
+                        </bdi>
+                      ) : null}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    <Button size="sm" variant="ghost" onClick={() => setDeploymentLog(deployment)}>
+                      {t('serviceDetail.viewBuildLog')}
+                    </Button>
+                    {canManage &&
+                    deployment.status === 'SUCCEEDED' &&
+                    service.currentDeploymentId !== deployment.id ? (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        loading={rollingBack === deployment.id}
+                        onClick={() => void rollbackDeployment(deployment)}
+                      >
+                        {t('serviceDetail.rollback')}
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       <Dialog
         open={domainOpen}

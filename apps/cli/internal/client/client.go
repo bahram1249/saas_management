@@ -127,3 +127,58 @@ func (c *Client) ListProjects(workspaceID string) ([]Project, error) {
 	}
 	return envelope.Items, nil
 }
+
+type Deployment struct {
+	ID         string `json:"id"`
+	Version    string `json:"version"`
+	Status     string `json:"status"`
+	BuildLog   string `json:"buildLog,omitempty"`
+	ErrorCode  string `json:"errorCode,omitempty"`
+	Error      string `json:"errorMessage,omitempty"`
+	CreatedAt  string `json:"createdAt"`
+	FinishedAt string `json:"finishedAt,omitempty"`
+}
+
+func (c *Client) CreateDeployment(workspaceID, projectID, serviceID, sourceBase64 string) (Deployment, error) {
+	data, err := c.request(http.MethodPost,
+		"/workspaces/"+workspaceID+"/projects/"+projectID+"/services/"+serviceID+"/deployments",
+		map[string]any{"sourceBase64": sourceBase64, "sourceName": "source.tar.gz"})
+	if err != nil {
+		return Deployment{}, err
+	}
+	var deployment Deployment
+	return deployment, json.Unmarshal(data, &deployment)
+}
+
+func (c *Client) ListDeployments(workspaceID, projectID, serviceID string) ([]Deployment, error) {
+	data, err := c.request(http.MethodGet,
+		"/workspaces/"+workspaceID+"/projects/"+projectID+"/services/"+serviceID+"/deployments", nil)
+	if err != nil {
+		return nil, err
+	}
+	var payload struct {
+		Items []Deployment `json:"items"`
+	}
+	return payload.Items, json.Unmarshal(data, &payload)
+}
+
+func (c *Client) GetDeployment(workspaceID, projectID, serviceID, deploymentID string) (Deployment, error) {
+	data, err := c.request(http.MethodGet,
+		"/workspaces/"+workspaceID+"/projects/"+projectID+"/services/"+serviceID+"/deployments/"+deploymentID, nil)
+	if err != nil {
+		return Deployment{}, err
+	}
+	var deployment Deployment
+	return deployment, json.Unmarshal(data, &deployment)
+}
+
+func (c *Client) RollbackDeployment(workspaceID, projectID, serviceID, deploymentID string) (Deployment, error) {
+	data, err := c.request(http.MethodPost,
+		"/workspaces/"+workspaceID+"/projects/"+projectID+"/services/"+serviceID+"/deployments/"+deploymentID+"/rollback",
+		map[string]any{})
+	if err != nil {
+		return Deployment{}, err
+	}
+	var deployment Deployment
+	return deployment, json.Unmarshal(data, &deployment)
+}

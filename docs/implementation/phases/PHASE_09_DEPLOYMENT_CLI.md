@@ -27,11 +27,11 @@ Failed builds never replace active release; protected paths enforced server-side
 - [x] TASK-09-005 Dockerfile/image deployment
 - [ ] TASK-09-006 Start/health/switch/rollback
 - [ ] TASK-09-007 Build/runtime log capture and retention
-- [ ] TASK-09-008 Deployment UI and history
-- [ ] TASK-09-009 CLI deploy/link/logs/rollback
-- [ ] TASK-09-010 Failed-build and concurrent-deploy tests
+- [x] TASK-09-008 Deployment UI and history
+- [x] TASK-09-009 CLI deploy/link/logs/rollback
+- [x] TASK-09-010 Failed-build and concurrent-deploy tests
 
-Task progress: 3/10 completed.
+Task progress: 6/10 completed.
 
 ## UI/UX Requirements
 
@@ -59,14 +59,18 @@ Build/deploy E2E with real Docker; CLI integration; rollback.
 - Source validation: gzip requirement, 8 MiB compressed / 64 MiB expanded / 2000-entry bounds, absolute/traversal path rejection.
 - Real Dockerfile E2E on the Linux VM: uploaded a tar.gz with `Dockerfile` + `hello.txt`, agent streamed it to Docker build, produced `abarhost-deploy:BdySjKg540xartc9` (`sha256:842b…`), stored the build log, applied the image, and the service container is running with the built image.
 - API tests: 50 pass, including deployment concurrency, source download, build result, APPLY_CONFIG transition and final SUCCEEDED state.
-- Not implemented: isolated builder VM wiring, Node/Nest/Next build pipeline, health checks/rollback, deployment UI/history, CLI deploy/logs/rollback, failed-build and concurrent-deploy browser tests.
+- Deployment UI: upload tar.gz, history, build-log dialog, active badge and rollback action; browser E2E queued v2 and observed SUCCEEDED with no console errors (`/tmp/abarhost-verify/32-*`, `33-*`).
+- CLI: `link`, `deploy`, `deployments list/logs/rollback` implemented and verified against the live API; CLI deploy created v3 and rollback created v4 with the previous image.
+- Failure/concurrency tests: duplicate active deployment rejected; failed build stores log/error and releases the slot; API suite now 51 tests.
+- Still not implemented: isolated builder VM wiring, Node/Nest/Next build pipeline, health checks, build-log retention.
 
 ## Known Issues
 
 - Builds run on the runtime VM Docker daemon; the verified builder VM is not wired yet (TASK-09-003 partial).
 - Artifacts are stored on the API host disk under `.local/deployments`, not object storage.
 - Build logs are captured but retention/rotation is not scheduled.
-- No rollback, health verification or deployment UI/CLI yet.
+- Rollback is verified; active health verification and deployment health checks remain.
+- Builds still use the runtime VM Docker daemon, not the isolated builder VM.
 
 ## Completion Summary
 

@@ -35,6 +35,7 @@ Status taxonomy (never collapse into a single "done"):
 | OFFLINE-02 | APT offline install | `ABARHOST_OFFLINE=1 pnpm infra:setup` | Lima VM | LOCAL_E2E_PASSED | 70 cached `.deb` / 176 MB; Docker 29.1.3 + xfsprogs installed with `--no-download --no-upgrade` |
 | OFFLINE-03 | ARM64 image cache | `pnpm infra:cache:prefetch images core` + sync | macOS Docker + Lima | LOCAL_E2E_PASSED | redis/nginx/postgres/minio tarballs loaded; Redis ran with `--network none` |
 | OFFLINE-04 | Builder VM + BuildKit | `ABARHOST_OFFLINE=1 pnpm infra:builder:setup` | hosting-builder Lima VM | LOCAL_E2E_PASSED | buildx 0.30.1; offline `FROM scratch` `docker build` passed |
+| DEPLOY-02 | Deployment UI + CLI + rollback | `pnpm test:e2e:deployments:ui` + CLI | Chrome + real agent | LOCAL_E2E_PASSED | UI v2, CLI v3, rollback v4; build log/history visible |
 | DEPLOY-01 | Source→Dockerfile build→apply | real API + agent + Docker | `hosting-runtime` | LOCAL_E2E_PASSED | tar.gz upload, build `abarhost-deploy:*`, image applied, container running, build log stored |
 | BKP-00 | Local MinIO object storage | `pnpm test:e2e:backup-storage` | macOS + MinIO container | LOCAL_E2E_PASSED | 2 MiB put/get SHA-256 match/delete/bucket removal |
 | BILL-01 | Wallet top-up payment simulator | `pnpm test:e2e:billing:ui` + API tests | macOS + API + Chrome | SIMULATOR_E2E_PASSED | success/failure/invalid/expired/replayed callbacks, single credit, wallet UI; cancel/real gateway pending |

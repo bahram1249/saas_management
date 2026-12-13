@@ -22,6 +22,23 @@ export class DeploymentsController {
     return this.deployments.list(workspace.id, projectId, serviceId);
   }
 
+  @MinRole('DEVELOPER')
+  @Post(':deploymentId/rollback')
+  rollback(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentWorkspace() workspace: WorkspaceContext,
+    @Param('projectId') projectId: string,
+    @Param('serviceId') serviceId: string,
+    @Param('deploymentId') deploymentId: string,
+  ) {
+    return this.deployments.rollback(
+      { userId: auth.user.id, workspaceId: workspace.id },
+      projectId,
+      serviceId,
+      deploymentId,
+    );
+  }
+
   @Get(':deploymentId')
   detail(
     @CurrentWorkspace() workspace: WorkspaceContext,

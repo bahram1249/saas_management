@@ -11,6 +11,8 @@ type Config struct {
 	APIURL           string `json:"apiUrl"`
 	Token            string `json:"token"`
 	DefaultWorkspace string `json:"defaultWorkspace,omitempty"`
+	DefaultProject   string `json:"defaultProject,omitempty"`
+	DefaultService   string `json:"defaultService,omitempty"`
 }
 
 func Path() (string, error) {

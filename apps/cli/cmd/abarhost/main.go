@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"encoding/base64"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -34,6 +35,12 @@ func main() {
 		err = workspaces(os.Args[2:])
 	case "projects":
 		err = projects(os.Args[2:])
+	case "link":
+		err = link(os.Args[2:])
+	case "deploy":
+		err = deploy(os.Args[2:])
+	case "deployments":
+		err = deployments(os.Args[2:])
 	case "version":
 		fmt.Printf("abarhost %s\n", version)
 	case "help", "--help", "-h":
@@ -171,6 +178,154 @@ func projects(args []string) error {
 	return nil
 }
 
+func deploymentFlags(name string, args []string) (*flag.FlagSet, *string, *string, *string, *string) {
+	fs := flag.NewFlagSet(name, flag.ExitOnError)
+	workspace := fs.String("workspace", "", "workspace ID")
+	project := fs.String("project", "", "project ID")
+	service := fs.String("service", "", "service ID")
+	deployment := fs.String("deployment", "", "deployment ID")
+	_ = fs.Parse(args)
+	return fs, workspace, project, service, deployment
+}
+
+func requireDeploymentTarget(workspace, project, service string) error {
+	if workspace == "" || project == "" || service == "" {
+		return fmt.Errorf("--workspace, --project and --service are required")
+	}
+	return nil
+}
+
+func link(args []string) error {
+	fs := flag.NewFlagSet("link", flag.ExitOnError)
+	workspace := fs.String("workspace", "", "workspace ID")
+	project := fs.String("project", "", "project ID")
+	service := fs.String("service", "", "service ID")
+	_ = fs.Parse(args)
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	if *workspace != "" {
+		cfg.DefaultWorkspace = *workspace
+	}
+	if *project != "" {
+		cfg.DefaultProject = *project
+	}
+	if *service != "" {
+		cfg.DefaultService = *service
+	}
+	if err := config.Save(cfg); err != nil {
+		return err
+	}
+	fmt.Printf("linked workspace=%s project=%s service=%s\n", cfg.DefaultWorkspace, cfg.DefaultProject, cfg.DefaultService)
+	return nil
+}
+
+func deploy(args []string) error {
+	fs := flag.NewFlagSet("deploy", flag.ExitOnError)
+	workspace := fs.String("workspace", "", "workspace ID")
+	project := fs.String("project", "", "project ID")
+	service := fs.String("service", "", "service ID")
+	file := fs.String("file", "", "source tar.gz")
+	_ = fs.Parse(args)
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	if *workspace == "" {
+		*workspace = cfg.DefaultWorkspace
+	}
+	if *project == "" {
+		*project = cfg.DefaultProject
+	}
+	if *service == "" {
+		*service = cfg.DefaultService
+	}
+	if err := requireDeploymentTarget(*workspace, *project, *service); err != nil {
+		return err
+	}
+	if *file == "" {
+		return fmt.Errorf("--file source.tar.gz is required")
+	}
+	data, err := os.ReadFile(*file)
+	if err != nil {
+		return fmt.Errorf("reading source: %w", err)
+	}
+	created, err := client.New(cfg.APIURL, cfg.Token).CreateDeployment(
+		*workspace, *project, *service, base64.StdEncoding.EncodeToString(data))
+	if err != nil {
+		return err
+	}
+	fmt.Printf("deployment %s %s queued\n", created.ID, created.Version)
+	return nil
+}
+
+func deployments(args []string) error {
+	if len(args) == 0 {
+		return fmt.Errorf("usage: abarhost deployments <list|logs|rollback> ...")
+	}
+	command := args[0]
+	_, workspace, project, service, deployment := deploymentFlags("deployments "+command, args[1:])
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	if *workspace == "" {
+		*workspace = cfg.DefaultWorkspace
+	}
+	if *project == "" {
+		*project = cfg.DefaultProject
+	}
+	if *service == "" {
+		*service = cfg.DefaultService
+	}
+	if err := requireDeploymentTarget(*workspace, *project, *service); err != nil {
+		return err
+	}
+	api := client.New(cfg.APIURL, cfg.Token)
+	switch command {
+	case "list":
+		items, err := api.ListDeployments(*workspace, *project, *service)
+		if err != nil {
+			return err
+		}
+		for _, item := range items {
+			fmt.Printf("%s\t%s\t%s\t%s\n", item.ID, item.Version, item.Status, item.CreatedAt)
+		}
+		return nil
+	case "logs":
+		if *deployment == "" {
+			return fmt.Errorf("--deployment is required")
+		}
+		item, err := api.GetDeployment(*workspace, *project, *service, *deployment)
+		if err != nil {
+			return err
+		}
+		if item.BuildLog != "" {
+			fmt.Print(item.BuildLog)
+			if !strings.HasSuffix(item.BuildLog, "\n") {
+				fmt.Println()
+			}
+		}
+		if item.Error != "" {
+			fmt.Fprintf(os.Stderr, "error: %s (%s)\n", item.Error, item.ErrorCode)
+		}
+		return nil
+	case "rollback":
+		if *deployment == "" {
+			return fmt.Errorf("--deployment is required")
+		}
+		created, err := api.RollbackDeployment(*workspace, *project, *service, *deployment)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("rollback deployment %s %s queued\n", created.ID, created.Version)
+		return nil
+	default:
+		return fmt.Errorf("unknown deployments command %q", command)
+	}
+}
+
 func printJSON(value any) error {
 	encoder := json.NewEncoder(os.Stdout)
 	encoder.SetIndent("", "  ")
@@ -186,6 +341,11 @@ Usage:
   abarhost whoami [--json]
   abarhost workspaces list [--json]
   abarhost projects list --workspace <id> [--json]
+  abarhost link [--workspace <id>] [--project <id>] [--service <id>]
+  abarhost deploy [--workspace <id>] [--project <id>] [--service <id>] --file source.tar.gz
+  abarhost deployments list --workspace <id> --project <id> --service <id>
+  abarhost deployments logs --workspace <id> --project <id> --service <id> --deployment <id>
+  abarhost deployments rollback --workspace <id> --project <id> --service <id> --deployment <id>
   abarhost version
 
 API tokens are created in the workspace settings. The CLI never uses SSH or Docker credentials.

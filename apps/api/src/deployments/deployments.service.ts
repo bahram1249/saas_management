@@ -53,6 +53,7 @@ export class DeploymentsService {
         status: true,
         source: true,
         imageDigest: true,
+        buildLog: true,
         errorCode: true,
         errorMessage: true,
         createdAt: true,
@@ -289,6 +290,108 @@ export class DeploymentsService {
         404,
       );
     }
+  }
+
+  async rollback(actor: Actor, projectId: string, serviceId: string, deploymentId: string) {
+    const service = await this.prisma.service.findFirst({
+      where: { id: serviceId, workspaceId: actor.workspaceId, projectId, deletedAt: null },
+      select: { id: true, serverId: true, currentDeploymentId: true },
+    });
+    if (!service) throw new AppException(ErrorCodes.SERVICE_NOT_FOUND, 'Service not found', 404);
+    const target = await this.prisma.deployment.findFirst({
+      where: {
+        id: deploymentId,
+        workspaceId: actor.workspaceId,
+        serviceId,
+        status: 'SUCCEEDED',
+      },
+      select: {
+        id: true,
+        version: true,
+        contentHash: true,
+        artifact: { select: { imageRef: true, imageDigest: true, contentHash: true } },
+      },
+    });
+    if (!target?.artifact?.imageRef) {
+      throw new AppException(
+        ErrorCodes.DEPLOYMENT_NOT_FOUND,
+        'A successful deployment with a built image is required',
+        404,
+      );
+    }
+    if (service.currentDeploymentId === target.id) {
+      throw new AppException(ErrorCodes.CONFLICT, 'This deployment is already active', 409);
+    }
+    const active = await this.prisma.deployment.findFirst({
+      where: {
+        serviceId,
+        status: { in: ['QUEUED', 'UPLOADING', 'BUILDING', 'STARTING', 'VERIFYING'] },
+      },
+      select: { id: true },
+    });
+    if (active) {
+      throw new AppException(
+        ErrorCodes.DEPLOYMENT_IN_PROGRESS,
+        'A deployment is already running for this service',
+        409,
+      );
+    }
+    const count = await this.prisma.deployment.count({ where: { serviceId } });
+    const created = await this.prisma.$transaction(async (tx) => {
+      const deployment = await tx.deployment.create({
+        data: {
+          workspaceId: actor.workspaceId,
+          serviceId,
+          version: `v${count + 1}`,
+          status: 'VERIFYING',
+          source: 'ROLLBACK',
+          contentHash: target.contentHash,
+          imageDigest: target.artifact?.imageDigest ?? null,
+          createdById: actor.userId,
+          artifact: {
+            create: {
+              imageRef: target.artifact!.imageRef,
+              imageDigest: target.artifact?.imageDigest,
+              contentHash: target.artifact?.contentHash ?? target.contentHash ?? 'rollback',
+            },
+          },
+        },
+        select: { id: true, version: true, status: true, createdAt: true },
+      });
+      await tx.service.update({
+        where: { id: serviceId },
+        data: { image: target.artifact!.imageRef },
+      });
+      await tx.operation.create({
+        data: {
+          workspaceId: actor.workspaceId,
+          serverId: service.serverId,
+          actorUserId: actor.userId,
+          type: 'APPLY_CONFIG',
+          status: 'PENDING',
+          targetType: 'service',
+          targetId: serviceId,
+          idempotencyKey: `rollback:${deployment.id}`,
+          correlationId: randomToken(12),
+          payload: {
+            serviceId,
+            deploymentId: deployment.id,
+            containerId: '',
+            containerName: '',
+          } satisfies Prisma.InputJsonValue,
+        },
+      });
+      return deployment;
+    });
+    await this.audit.record({
+      workspaceId: actor.workspaceId,
+      actorUserId: actor.userId,
+      action: 'deployment.rollback_requested',
+      targetType: 'deployment',
+      targetId: created.id,
+      metadata: { serviceId, rolledBackTo: target.id, version: target.version },
+    });
+    return { ...created, serviceId, rolledBackTo: target.id };
   }
 
   async markBuildResult(

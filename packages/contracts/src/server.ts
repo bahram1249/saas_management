@@ -97,6 +97,7 @@ export interface ServiceSummary {
     volumeQuotaBackend?: string | null;
   } | null;
   operationId?: string;
+  currentDeploymentId?: string | null;
   volumeCount?: number;
 }
 

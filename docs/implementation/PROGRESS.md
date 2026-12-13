@@ -16,7 +16,7 @@ Counts are derived from task checklists in `docs/implementation/phases/`. Do not
 | 06 Marketplace | IN_PROGRESS | 9 | 10 | Stateless + PostgreSQL credentials/volume sequencing verified; Node build config deferred to 09 |
 | 07 Storage/Config | COMPLETED | 11 | 11 | Quota/resize/persistence, references, file browser, path safety and `.hostingignore` verified; deployment protected paths/orphan cleanup remain |
 | 08 Networking/SSL | IN_PROGRESS | 2 | 10 | DNS TXT + private env networks/DNS verified; Traefik/ACME pending |
-| 09 Deployment/CLI | IN_PROGRESS | 3 | 10 | Source→Dockerfile build→apply verified on VM; builder isolation/UI/CLI/rollback pending |
+| 09 Deployment/CLI | IN_PROGRESS | 6 | 10 | Source→build→apply, UI/history, CLI and rollback verified; isolated builder/Node pipeline/health pending |
 | 10 Observability | IN_PROGRESS | 1 | 10 | Control-plane metrics + in-app notifications verified; logs/terminal/workload metrics pending |
 | 11 Backups | IN_PROGRESS | 0 | 9 | MinIO put/get/checksum E2E verified; backup engine/restore pending |
 | 12 Shared Services | NOT_STARTED | 0 | 10 | — |
@@ -27,7 +27,7 @@ Counts are derived from task checklists in `docs/implementation/phases/`. Do not
 | 17 Production Readiness | NOT_STARTED | 0 | 9 | — |
 | 18 Final Audit | NOT_STARTED | 0 | 7 | — |
 
-Overall: **92 / 194 tasks accepted** (47.4%). Percentages are task-count only.
+Overall: **95 / 194 tasks accepted** (49.0%). Percentages are task-count only.
 
 ## Verified in this session
 
@@ -57,7 +57,7 @@ Overall: **92 / 194 tasks accepted** (47.4%). Percentages are task-count only.
 - Private networks: per-environment Docker bridge network; Redis resolved the PostgreSQL container by name (`172.18.0.2`) on the real VM.
 - File browser: real PostgreSQL volume listed/read/uploaded/deleted through the UI; path traversal and symlink escapes rejected.
 - Notifications: real service failure created a deduplicated notification; UI displayed it and marked read.
-- Deployments: real tar.gz upload → Dockerfile build → image apply on the Linux VM; built image running and build log stored.
+- Deployments: real tar.gz upload → Dockerfile build → image apply on the Linux VM; built image running, build log stored. UI deploy v2 and CLI deploy v3/rollback v4 verified.
 - Local storage persistence: XFS agent marker + container marker survived a real Lima VM reboot; quota enforcement remained active.
 
 ## Not yet implemented (do not claim)
