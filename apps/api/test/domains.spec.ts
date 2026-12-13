@@ -58,6 +58,15 @@ describe('Domain ownership verification', () => {
     expect(listed.body.items[0].verification.value).toBe(created.body.verification.value);
   });
 
+  it('accepts a wildcard claim and verifies the parent TXT record', async () => {
+    const base = uniqueDomain('wild');
+    const created = await post(owner, `/api/workspaces/${workspaceId}/domains`, {
+      fqdn: `*.${base}`,
+    }).expect(201);
+    expect(created.body.fqdn).toBe(`*.${base}`);
+    expect(created.body.verification.name).toBe(`_abarhost.${base}`);
+  });
+
   it('rejects a second claim across tenants and platform base domains', async () => {
     const fqdn = uniqueDomain('taken');
     await post(owner, `/api/workspaces/${workspaceId}/domains`, { fqdn }).expect(201);
@@ -73,6 +82,31 @@ describe('Domain ownership verification', () => {
       fqdn: `demo-${Date.now()}.apps.abarhost.local`,
     }).expect(400);
     expect(platform.body.error.code).toBe('VALIDATION_FAILED');
+  });
+
+  it('rejects malformed custom certificates and disabled ACME issuance', async () => {
+    const fqdn = uniqueDomain('cert');
+    const created = await post(owner, `/api/workspaces/${workspaceId}/domains`, { fqdn }).expect(
+      201,
+    );
+    const domainId = created.body.id as string;
+    const invalid = await post(
+      owner,
+      `/api/workspaces/${workspaceId}/domains/${domainId}/certificate/custom`,
+      { certPem: 'not-a-certificate'.repeat(10), keyPem: 'not-a-key'.repeat(10) },
+    ).expect(400);
+    expect(invalid.body.error.code).toBe('VALIDATION_FAILED');
+
+    await prisma.domain.update({
+      where: { id: domainId },
+      data: { status: 'VERIFIED', verifiedAt: new Date() },
+    });
+    const disabled = await post(
+      owner,
+      `/api/workspaces/${workspaceId}/domains/${domainId}/certificate`,
+      {},
+    ).expect(503);
+    expect(disabled.body.error.code).toBe('CERTIFICATE_ISSUANCE_DISABLED');
   });
 
   it('fails verification when the TXT record is absent and enforces tenancy', async () => {

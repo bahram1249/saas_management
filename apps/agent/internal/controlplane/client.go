@@ -52,6 +52,30 @@ type ContainerReport struct {
 	Health       string `json:"health,omitempty"`
 }
 
+type RouteCertificate struct {
+	CertPEM   string `json:"certPem"`
+	KeyPEM    string `json:"keyPem"`
+	ExpiresAt string `json:"expiresAt"`
+}
+
+type Route struct {
+	DomainID      string            `json:"domainId"`
+	FQDN          string            `json:"fqdn"`
+	Wildcard      bool              `json:"wildcard"`
+	ServiceID     string            `json:"serviceId"`
+	ContainerID   string            `json:"containerId"`
+	ContainerName string            `json:"containerName"`
+	InternalPort  int               `json:"internalPort"`
+	Certificate   *RouteCertificate `json:"certificate"`
+}
+
+type RoutesResponse struct {
+	Revision            string   `json:"revision"`
+	Routes              []Route  `json:"routes"`
+	ACMEChallengeTarget string   `json:"acmeChallengeTarget"`
+	PlatformBaseDomains []string `json:"platformBaseDomains"`
+}
+
 type Mount struct {
 	Source      string `json:"source"`
 	Destination string `json:"destination"`
@@ -188,6 +212,14 @@ func (c *Client) ReportResult(operationID, status string, result map[string]any,
 		body["errorMessage"] = errorMessage
 	}
 	return c.do(http.MethodPost, "/api/agent/operations/"+operationID+"/result", body, true, nil)
+}
+
+func (c *Client) Routes() (RoutesResponse, error) {
+	var response RoutesResponse
+	if err := c.do(http.MethodGet, "/api/agent/routes", nil, true, &response); err != nil {
+		return RoutesResponse{}, err
+	}
+	return response, nil
 }
 
 func (c *Client) do(method, path string, body any, signed bool, out any) error {

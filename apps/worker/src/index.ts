@@ -6,6 +6,20 @@ import { runCleanup } from './cleanup';
 const QUEUE_NAME = 'maintenance';
 const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
 
+async function runCertificateRenewal(): Promise<Record<string, unknown>> {
+  const token = process.env.INTERNAL_JOBS_TOKEN;
+  if (!token) return { skipped: true, reason: 'INTERNAL_JOBS_TOKEN is not configured' };
+  const base = process.env.INTERNAL_API_URL ?? 'http://localhost:4000';
+  const response = await fetch(`${base.replace(/\/$/, '')}/api/internal/certificates/renew`, {
+    method: 'POST',
+    headers: { 'x-internal-token': token },
+  });
+  if (!response.ok) {
+    throw new Error(`certificate renewal failed with HTTP ${response.status}`);
+  }
+  return (await response.json()) as Record<string, unknown>;
+}
+
 function log(level: 'info' | 'error', message: string, extra: Record<string, unknown> = {}): void {
   const line = JSON.stringify({
     timestamp: new Date().toISOString(),
@@ -27,12 +41,17 @@ async function main(): Promise<void> {
   const worker = new Worker(
     QUEUE_NAME,
     async (job) => {
-      if (job.name !== 'cleanup') {
-        throw new Error(`Unknown maintenance job: ${job.name}`);
+      if (job.name === 'cleanup') {
+        const result = await runCleanup(prisma);
+        log('info', 'cleanup completed', { jobId: job.id, ...result });
+        return result;
       }
-      const result = await runCleanup(prisma);
-      log('info', 'cleanup completed', { jobId: job.id, ...result });
-      return result;
+      if (job.name === 'certificate-renewal') {
+        const result = await runCertificateRenewal();
+        log('info', 'certificate renewal completed', { jobId: job.id, ...result });
+        return result;
+      }
+      throw new Error(`Unknown maintenance job: ${job.name}`);
     },
     { connection, concurrency: 1 },
   );
@@ -54,10 +73,25 @@ async function main(): Promise<void> {
     );
   }
 
+  async function enqueueRenewal(): Promise<void> {
+    const bucket = Math.floor(Date.now() / SIX_HOURS_MS);
+    await queue.add(
+      'certificate-renewal',
+      {},
+      { jobId: `certificate-renewal-${bucket}`, removeOnComplete: 20, removeOnFail: 20 },
+    );
+  }
+
   await enqueueCleanup();
+  await enqueueRenewal();
   const timer = setInterval(() => {
     void enqueueCleanup().catch((error: unknown) =>
       log('error', 'failed to enqueue cleanup', {
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
+    void enqueueRenewal().catch((error: unknown) =>
+      log('error', 'failed to enqueue certificate renewal', {
         error: error instanceof Error ? error.message : String(error),
       }),
     );

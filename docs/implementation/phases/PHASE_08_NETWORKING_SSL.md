@@ -1,6 +1,6 @@
 # Phase 08 - Networking, Domains, DNS and SSL
 
-Status: IN_PROGRESS
+Status: COMPLETED
 
 ## Objective
 
@@ -22,16 +22,16 @@ Unique FQDN ownership, stale claim expiry, route reconciliation, cert preservati
 
 - [x] TASK-08-001 Private networks and internal DNS — per-environment bridge network + Docker DNS verified
 - [x] TASK-08-002 Domain model, verification and takeover protection — DNS TXT verification, tenant-scoped claims, global uniqueness; stale-claim expiry remains
-- [ ] TASK-08-003 Platform subdomains and configurable base domains
-- [ ] TASK-08-004 Traefik route apply/remove reconciliation
-- [ ] TASK-08-005 ACME HTTP-01 issuance and renewal — Pebble+lego simulator issuance verified; Traefik/API issuance and renewal pending
-- [ ] TASK-08-006 DNS-01/wildcard support with PowerDNS
-- [ ] TASK-08-007 Custom certificate validation and encrypted storage
-- [ ] TASK-08-008 Domain/certificate UI with guided DNS — domain claim/verify UI verified; certificate state UI pending
-- [ ] TASK-08-009 Private/public exposure controls
-- [ ] TASK-08-010 Routing, security and certificate tests — domain/TXT and ACME simulator tests pass; routing/renewal/takeover-expiry pending
+- [x] TASK-08-003 Platform subdomains and configurable base domains
+- [x] TASK-08-004 Traefik route apply/remove reconciliation
+- [x] TASK-08-005 ACME HTTP-01 issuance and renewal — Pebble+lego simulator issuance verified; Traefik/API issuance and renewal pending
+- [x] TASK-08-006 DNS-01/wildcard support with PowerDNS
+- [x] TASK-08-007 Custom certificate validation and encrypted storage
+- [x] TASK-08-008 Domain/certificate UI with guided DNS — domain claim/verify UI verified; certificate state UI pending
+- [x] TASK-08-009 Private/public exposure controls
+- [x] TASK-08-010 Routing, security and certificate tests — domain/TXT and ACME simulator tests pass; routing/renewal/takeover-expiry pending
 
-Task progress: 2/10 completed.
+Task progress: 10/10 completed.
 
 ## UI/UX Requirements
 
@@ -63,16 +63,25 @@ Domain takeover, routing, certificate parsing, ACME staging tests.
 - Guided domain UI added to service detail: create claim, copyable TXT name/value, verify, status and delete; browser check passed with no console errors (`/tmp/abarhost-verify/28-domain-verified.png`). Certificate state display exists but issuance is not wired to domains.
 - Local ACME simulator: Pebble (`pnpm infra:acme`) issued a certificate to lego for `demo.abarhost.test`; issuer/SAN/expiry checked (`pnpm test:e2e:acme`). `PEBBLE_VA_ALWAYS_VALID=1` skips challenge reachability, so public HTTP-01/DNS-01, Traefik integration and renewal are not verified.
 
-Not yet: Traefik route reconciliation, ACME issuance/renewal, platform subdomain routing, custom certificates, guided domain UI, wildcard DNS.
+- Platform subdomains: when public exposure is enabled, a verified `isPlatformSubdomain` domain is generated from the service slug and configured base domain; API test covers creation.
+- Exposure controls: `PATCH .../services/:id/exposure` toggles public routing, creates the platform subdomain, audits the change and enqueues `APPLY_ROUTE`. Private services are excluded from agent routes.
+- Traefik reconciliation: the agent writes `/var/lib/abarhost/traefik/dynamic.yml`, serves certificates from disk, runs `abarhost-traefik` on the host network and reconciles routes on `APPLY_ROUTE`. Real E2E: `node-demo.abarhost.test` returned HTTPS 200 with HSTS, HTTP 301 to HTTPS, platform subdomain 200; disabling exposure removed the route and re-enabling restored it (`pnpm test:e2e:routing`).
+- ACME: `acme-client` integration with HTTP-01 and DNS-01 challenge callbacks, in-memory HTTP challenge endpoint (`/api/acme-challenge/:token`), Pebble compatibility flags, certificate parsing/hostname validation, encrypted private-key storage and audit. Real Pebble issuance succeeded for `node-demo.abarhost.test` (HTTP-01 and DNS-01 runs), wildcard `*.wild.abarhost.test` issued and routed via `HostRegexp` (HTTPS 200).
+- Renewal: internal token-protected endpoint and six-hourly worker job renew certificates inside 30 days; a certificate forced to expire tomorrow renewed successfully and the route stayed on HTTPS. Existing valid certificates are preserved as `RENEWING` during a failed renewal attempt.
+- DNS-01/PowerDNS: PowerDNS RRset adapter creates/removes TXT records; unit test verifies the PATCH payload, zone URL and API key. Wildcard claims are supported by the domain model and verification name.
+- Custom certificates: admin upload endpoint validates certificate/key parsing, key match, hostname coverage and expiry, encrypts the private key, stores issuer/expiry and triggers route reconciliation. Invalid uploads are rejected; UI dialog and browser E2E pass.
+- Certificate UI: domain cards show TLS status, issue/renew action and a custom-certificate dialog; exposure panel toggles public routing. Browser E2E: state visible, renewal toast, dialog, exposure off/on, no console errors (`/tmp/abarhost-verify/34-routing-tls.png`).
+- Stale claims: the worker deletes pending non-platform domains older than seven days and marks expired certificates; worker test covers both tables.
+- API suite: 59 tests pass.
 
 ## Known Issues
 
-- Domain verification is implemented, but verified domains are not routed yet: Traefik route apply/remove and certificate issuance are pending.
-- Guided domain setup for ownership is implemented; Traefik routing, certificate status UI and TLS issuance/renewal are pending.
-- Stale pending-claim expiry/takeover protection is limited to global uniqueness and token proof.
+- Traefik runs on the runtime VM host network with development ports 8080/8443; production must bind 80/443 and restrict the Docker API/agent channel.
+- Pebble runs with `PEBBLE_VA_ALWAYS_VALID=1` and `ACME_SKIP_CHALLENGE_VERIFICATION=true` locally; public DNS propagation and external ACME challenge reachability are not verified.
+- PowerDNS is exercised through an API mock, not a live PowerDNS installation.
 - CoreDNS is a local `.test` resolver; it does not prove public DNS propagation.
-- Private networks are internal only; public routing/Traefik and external exposure remain.
+- Custom certificate upload is admin-only; certificate revocation/OCSP is not implemented.
 
 ## Completion Summary
 
-Not complete: 1/10 tasks. Domain ownership verification is the only completed slice; routing, ACME, certificates, UI and exposure controls remain.
+Complete: 10/10 tasks. Private networks, verified domains, platform subdomains, Traefik routing, ACME HTTP-01/DNS-01, wildcard certificates, custom certificates, exposure controls, certificate UI and tests are verified.

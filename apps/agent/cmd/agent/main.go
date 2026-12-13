@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,8 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -345,6 +348,8 @@ func execute(client *controlplane.Client, dockerClient *docker.Client, builderCl
 		deleteVolumeFile(ctx, client, volumes, operation)
 	case "DEPLOY_RELEASE":
 		deployRelease(ctx, client, dockerClient, builderClient, operation)
+	case "APPLY_ROUTE":
+		reconcileRoutes(ctx, client, dockerClient, operation)
 	case "CREATE_SERVICE":
 		createOrApplyService(ctx, client, dockerClient, operation, false)
 	case "APPLY_CONFIG":
@@ -397,6 +402,203 @@ func deployRelease(ctx context.Context, client *controlplane.Client, dockerClien
 		"imageTag":      imageTag,
 		"imageDigest":   digest,
 		"isolatedBuild": isolated,
+	}, "", "")
+}
+
+type resolvedRoute struct {
+	route controlplane.Route
+	ip    string
+	id    string
+}
+
+func safeRouteID(fqdn string) string {
+	replacer := strings.NewReplacer(".", "-", "*", "wildcard", "_", "-")
+	id := replacer.Replace(fqdn)
+	if len(id) > 60 {
+		id = id[:60]
+	}
+	return strings.Trim(id, "-")
+}
+
+func routeRule(route controlplane.Route) string {
+	if route.Wildcard {
+		base := strings.TrimPrefix(route.FQDN, "*.")
+		return fmt.Sprintf("HostRegexp(`^[a-zA-Z0-9-]+\\.%s$`)", regexp.QuoteMeta(base))
+	}
+	return fmt.Sprintf("Host(`%s`)", route.FQDN)
+}
+
+func reconcileRoutes(ctx context.Context, client *controlplane.Client, dockerClient *docker.Client, operation *controlplane.Operation) {
+	desired, err := client.Routes()
+	if err != nil {
+		report(client, operation.ID, "FAILED", nil, "ROUTES_FETCH_FAILED", err.Error())
+		return
+	}
+	directory := os.Getenv("ABARHOST_TRAEFIK_DIR")
+	if directory == "" {
+		directory = "/var/lib/abarhost/traefik"
+	}
+	certDirectory := filepath.Join(directory, "certs")
+	if err := os.MkdirAll(certDirectory, 0o700); err != nil {
+		report(client, operation.ID, "FAILED", nil, "TRAEFIK_CONFIG_FAILED", err.Error())
+		return
+	}
+
+	resolved := make([]resolvedRoute, 0, len(desired.Routes))
+	for _, route := range desired.Routes {
+		if route.InternalPort <= 0 {
+			continue
+		}
+		var state docker.ContainerState
+		var found bool
+		if route.ContainerID != "" {
+			state, err = dockerClient.Inspect(ctx, route.ContainerID)
+			found = err == nil
+		} else if route.ContainerName != "" {
+			state, found, err = dockerClient.InspectByName(ctx, route.ContainerName)
+		} else {
+			continue
+		}
+		if err != nil || !found || !state.Running || state.IPAddress == "" {
+			continue
+		}
+		id := safeRouteID(route.FQDN)
+		if route.Certificate != nil {
+			if _, err := tls.X509KeyPair([]byte(route.Certificate.CertPEM), []byte(route.Certificate.KeyPEM)); err != nil {
+				route.Certificate = nil
+			} else {
+				if err := os.WriteFile(filepath.Join(certDirectory, id+".crt"), []byte(route.Certificate.CertPEM), 0o600); err != nil {
+					report(client, operation.ID, "FAILED", nil, "TRAEFIK_CONFIG_FAILED", err.Error())
+					return
+				}
+				if err := os.WriteFile(filepath.Join(certDirectory, id+".key"), []byte(route.Certificate.KeyPEM), 0o600); err != nil {
+					report(client, operation.ID, "FAILED", nil, "TRAEFIK_CONFIG_FAILED", err.Error())
+					return
+				}
+			}
+		}
+		resolved = append(resolved, resolvedRoute{route: route, ip: state.IPAddress, id: id})
+	}
+
+	httpsPort := os.Getenv("ABARHOST_TRAEFIK_HTTPS_PORT")
+	if httpsPort == "" {
+		httpsPort = "8443"
+	}
+	hasChallenge := desired.ACMEChallengeTarget != ""
+	var config strings.Builder
+	config.WriteString("http:\n  routers:\n")
+	if len(resolved) == 0 && !hasChallenge {
+		config.WriteString("    {}\n")
+	} else {
+		for _, item := range resolved {
+			rule := routeRule(item.route)
+			fmt.Fprintf(&config, "    %s-http:\n      rule: %q\n      entryPoints: [\"web\"]\n      service: %q\n", item.id, rule, item.id)
+			if item.route.Certificate != nil {
+				fmt.Fprintf(&config, "      middlewares: [%q]\n", item.id+"-redirect")
+				fmt.Fprintf(&config, "    %s-https:\n      rule: %q\n      entryPoints: [\"websecure\"]\n      service: %q\n      middlewares: [%q]\n      tls: {}\n", item.id, rule, item.id, item.id+"-hsts")
+			}
+		}
+		if hasChallenge {
+			config.WriteString("    acme-challenge:\n      rule: \"PathPrefix(`/.well-known/acme-challenge/`)\"\n      entryPoints: [\"web\"]\n      priority: 100\n      service: \"acme-challenge\"\n      middlewares: [\"acme-rewrite\"]\n")
+		}
+	}
+	config.WriteString("  services:\n")
+	if len(resolved) == 0 && !hasChallenge {
+		config.WriteString("    {}\n")
+	} else {
+		for _, item := range resolved {
+			fmt.Fprintf(&config, "    %s:\n      loadBalancer:\n        servers:\n          - url: %q\n", item.id, fmt.Sprintf("http://%s:%d", item.ip, item.route.InternalPort))
+		}
+		if hasChallenge {
+			fmt.Fprintf(&config, "    acme-challenge:\n      loadBalancer:\n        servers:\n          - url: %q\n", desired.ACMEChallengeTarget)
+		}
+	}
+	config.WriteString("  middlewares:\n")
+	wroteMiddleware := false
+	for _, item := range resolved {
+		if item.route.Certificate == nil {
+			continue
+		}
+		wroteMiddleware = true
+		fmt.Fprintf(&config, "    %s-hsts:\n      headers:\n        stsSeconds: 31536000\n        stsIncludeSubdomains: true\n        contentTypeNosniff: true\n        frameDeny: true\n", item.id)
+		fmt.Fprintf(&config, "    %s-redirect:\n      redirectScheme:\n        scheme: https\n        port: %q\n        permanent: true\n", item.id, httpsPort)
+	}
+	if hasChallenge {
+		wroteMiddleware = true
+		config.WriteString("    acme-rewrite:\n      replacePathRegex:\n        regex: \"^/.well-known/acme-challenge/(.*)\"\n        replacement: \"/api/acme-challenge/$1\"\n")
+	}
+	if !wroteMiddleware {
+		config.WriteString("    {}\n")
+	}
+	config.WriteString("tls:\n  certificates:\n")
+	wroteCertificate := false
+	for _, item := range resolved {
+		if item.route.Certificate == nil {
+			continue
+		}
+		wroteCertificate = true
+		fmt.Fprintf(&config, "    - certFile: %q\n      keyFile: %q\n", filepath.Join("/etc/traefik/certs", item.id+".crt"), filepath.Join("/etc/traefik/certs", item.id+".key"))
+	}
+	if !wroteCertificate {
+		config.WriteString("    []\n")
+	}
+
+	target := filepath.Join(directory, "dynamic.yml")
+	if err := os.WriteFile(target+".tmp", []byte(config.String()), 0o600); err != nil {
+		report(client, operation.ID, "FAILED", nil, "TRAEFIK_CONFIG_FAILED", err.Error())
+		return
+	}
+	if err := os.Rename(target+".tmp", target); err != nil {
+		report(client, operation.ID, "FAILED", nil, "TRAEFIK_CONFIG_FAILED", err.Error())
+		return
+	}
+
+	var traefikID string
+	if len(resolved) > 0 || hasChallenge {
+		if !dockerClient.ImageExists(ctx, "traefik:v3.5") {
+			if err := dockerClient.PullImage(ctx, "traefik:v3.5"); err != nil {
+				report(client, operation.ID, "FAILED", nil, "TRAEFIK_IMAGE_UNAVAILABLE", err.Error())
+				return
+			}
+		}
+		httpPort := os.Getenv("ABARHOST_TRAEFIK_HTTP_PORT")
+		if httpPort == "" {
+			httpPort = "8080"
+		}
+		spec := docker.ContainerSpec{
+			Name:        "abarhost-traefik",
+			Image:       "traefik:v3.5",
+			NetworkMode: "host",
+			Command: []string{
+				"--entrypoints.web.address=:" + httpPort,
+				"--entrypoints.websecure.address=:" + httpsPort,
+				"--providers.file.filename=/etc/traefik/dynamic.yml",
+				"--providers.file.watch=true",
+				"--log.level=INFO",
+				"--accesslog=true",
+			},
+			Labels: map[string]string{
+				"abarhost.managed":   "true",
+				"abarhost.component": "traefik",
+			},
+			Mounts: []docker.Mount{{Source: directory, Destination: "/etc/traefik"}},
+		}
+		id, err := dockerClient.EnsureContainer(ctx, spec)
+		if err != nil {
+			report(client, operation.ID, "FAILED", nil, "TRAEFIK_CONTAINER_FAILED", err.Error())
+			return
+		}
+		if err := dockerClient.Start(ctx, id); err != nil {
+			report(client, operation.ID, "FAILED", nil, "TRAEFIK_START_FAILED", err.Error())
+			return
+		}
+		traefikID = id
+	}
+	report(client, operation.ID, "SUCCEEDED", map[string]any{
+		"revision":   desired.Revision,
+		"routes":     len(resolved),
+		"traefikId":  traefikID,
+		"configPath": target,
 	}, "", "")
 }
 

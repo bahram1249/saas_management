@@ -162,6 +162,13 @@ export function ServiceDetailView({
   const [domainName, setDomainName] = useState('');
   const [savingDomain, setSavingDomain] = useState(false);
   const [domainActionId, setDomainActionId] = useState<string | null>(null);
+  const [exposureSaving, setExposureSaving] = useState(false);
+  const [exposureError, setExposureError] = useState<string | null>(null);
+  const [certificateDomain, setCertificateDomain] = useState<Domain | null>(null);
+  const [certificatePem, setCertificatePem] = useState('');
+  const [certificateKey, setCertificateKey] = useState('');
+  const [certificateError, setCertificateError] = useState<string | null>(null);
+  const [certificateSaving, setCertificateSaving] = useState(false);
   const [deleteDomainTarget, setDeleteDomainTarget] = useState<Domain | null>(null);
   const [fileVolume, setFileVolume] = useState<Volume | null>(null);
   const [filePath, setFilePath] = useState('');
@@ -425,6 +432,64 @@ export function ServiceDetailView({
       setDomainError(errorText(locale, error));
     } finally {
       setSavingDomain(false);
+    }
+  }
+
+  async function toggleExposure() {
+    setExposureSaving(true);
+    setExposureError(null);
+    try {
+      await browserApi.patch(
+        `/workspaces/${workspaceId}/projects/${projectId}/services/${service.id}/exposure`,
+        { publiclyExposed: !service.publiclyExposed },
+      );
+      toast.success(
+        service.publiclyExposed
+          ? t('serviceDetail.routingDisabled')
+          : t('serviceDetail.routingEnabled'),
+      );
+      router.refresh();
+    } catch (error) {
+      setExposureError(errorText(locale, error));
+    } finally {
+      setExposureSaving(false);
+    }
+  }
+
+  async function issueCertificate(domain: Domain) {
+    setDomainActionId(domain.id);
+    try {
+      await browserApi.post(`/workspaces/${workspaceId}/domains/${domain.id}/certificate`, {});
+      toast.success(t('serviceDetail.certificateIssued'));
+      await loadDomains();
+      router.refresh();
+    } catch (error) {
+      toast.error(errorText(locale, error));
+    } finally {
+      setDomainActionId(null);
+    }
+  }
+
+  async function uploadCertificate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!certificateDomain) return;
+    setCertificateSaving(true);
+    setCertificateError(null);
+    try {
+      await browserApi.post(
+        `/workspaces/${workspaceId}/domains/${certificateDomain.id}/certificate/custom`,
+        { certPem: certificatePem.trim(), keyPem: certificateKey.trim() },
+      );
+      toast.success(t('serviceDetail.certificateUploaded'));
+      setCertificateDomain(null);
+      setCertificatePem('');
+      setCertificateKey('');
+      await loadDomains();
+      router.refresh();
+    } catch (error) {
+      setCertificateError(errorText(locale, error));
+    } finally {
+      setCertificateSaving(false);
     }
   }
 
@@ -1003,6 +1068,35 @@ export function ServiceDetailView({
         </CardHeader>
         <CardContent className="space-y-3 pt-4">
           {domainError ? <Alert variant="danger">{domainError}</Alert> : null}
+          {exposureError ? <Alert variant="danger">{exposureError}</Alert> : null}
+          <div className="flex flex-col gap-3 rounded-lg border border-line bg-surface-muted p-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm font-medium text-ink">{t('serviceDetail.publicRouting')}</p>
+              <p className="mt-1 text-[11px] leading-5 text-ink-muted">
+                {service.publiclyExposed
+                  ? t('serviceDetail.publicRoutingOn')
+                  : t('serviceDetail.publicRoutingOff')}
+              </p>
+            </div>
+            {canManage ? (
+              <Button
+                size="sm"
+                variant={service.publiclyExposed ? 'secondary' : 'primary'}
+                loading={exposureSaving}
+                onClick={() => void toggleExposure()}
+              >
+                {service.publiclyExposed
+                  ? t('serviceDetail.disableRouting')
+                  : t('serviceDetail.enableRouting')}
+              </Button>
+            ) : (
+              <Badge tone={service.publiclyExposed ? 'success' : 'neutral'}>
+                {service.publiclyExposed
+                  ? t('serviceDetail.publicRoutingOn')
+                  : t('serviceDetail.publicRoutingOff')}
+              </Badge>
+            )}
+          </div>
           {domains.length === 0 ? (
             <EmptyState
               icon={Globe2}
@@ -1055,6 +1149,30 @@ export function ServiceDetailView({
                             {t('serviceDetail.verifyDomain')}
                           </Button>
                         ) : null}
+                        {canManage && domain.status !== 'PENDING_VERIFICATION' ? (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            loading={domainActionId === domain.id}
+                            onClick={() => void issueCertificate(domain)}
+                          >
+                            {domain.certificate
+                              ? t('serviceDetail.renewCertificate')
+                              : t('serviceDetail.issueCertificate')}
+                          </Button>
+                        ) : null}
+                        {canAdminister && domain.status !== 'PENDING_VERIFICATION' ? (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              setCertificateError(null);
+                              setCertificateDomain(domain);
+                            }}
+                          >
+                            {t('serviceDetail.customCertificate')}
+                          </Button>
+                        ) : null}
                         {canAdminister ? (
                           <Button
                             size="sm"
@@ -1089,7 +1207,7 @@ export function ServiceDetailView({
               ))}
             </div>
           )}
-          <p className="text-[11px] text-ink-muted">{t('serviceDetail.domainRoutingPending')}</p>
+          <p className="text-[11px] text-ink-muted">{t('serviceDetail.domainRoutingHint')}</p>
         </CardContent>
       </Card>
 
@@ -1245,6 +1363,48 @@ export function ServiceDetailView({
               />
             </FormField>
           </div>
+        </form>
+      </Dialog>
+
+      <Dialog
+        open={certificateDomain !== null}
+        onClose={() => setCertificateDomain(null)}
+        title={t('serviceDetail.customCertificate')}
+        description={t('serviceDetail.customCertificateDesc')}
+        closeLabel={t('common.close')}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setCertificateDomain(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button type="submit" form="custom-certificate-form" loading={certificateSaving}>
+              {t('serviceDetail.uploadCertificate')}
+            </Button>
+          </>
+        }
+      >
+        <form id="custom-certificate-form" onSubmit={uploadCertificate} className="space-y-4">
+          {certificateError ? <Alert variant="danger">{certificateError}</Alert> : null}
+          <FormField label={t('serviceDetail.certificatePem')} htmlFor="certificate-pem" required>
+            <textarea
+              id="certificate-pem"
+              dir="ltr"
+              className="min-h-32 w-full rounded-lg border border-line bg-surface p-2 font-mono text-[11px] text-ink"
+              value={certificatePem}
+              onChange={(event) => setCertificatePem(event.target.value)}
+              placeholder="-----BEGIN CERTIFICATE-----"
+            />
+          </FormField>
+          <FormField label={t('serviceDetail.privateKeyPem')} htmlFor="private-key-pem" required>
+            <textarea
+              id="private-key-pem"
+              dir="ltr"
+              className="min-h-32 w-full rounded-lg border border-line bg-surface p-2 font-mono text-[11px] text-ink"
+              value={certificateKey}
+              onChange={(event) => setCertificateKey(event.target.value)}
+              placeholder="-----BEGIN PRIVATE KEY-----"
+            />
+          </FormField>
         </form>
       </Dialog>
 

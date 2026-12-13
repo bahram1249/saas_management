@@ -9,6 +9,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.module';
 import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { RoutingService } from '../routing/routing.service';
 import { AppException, ErrorCodes } from '../common/app-exception';
 import { randomToken } from '../common/security';
 import type { CreateDeploymentDto } from './deployments.dto';
@@ -28,6 +29,7 @@ export class DeploymentsService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
+    private readonly routing: RoutingService,
     private readonly config: ConfigService,
   ) {}
 
@@ -571,6 +573,19 @@ export class DeploymentsService {
     });
   }
 
+  private async requestRouteReconcile(serviceId: string, workspaceId: string): Promise<void> {
+    const service = await this.prisma.service.findUnique({
+      where: { id: serviceId },
+      select: {
+        serverId: true,
+        publiclyExposed: true,
+        domains: { select: { id: true }, take: 1 },
+      },
+    });
+    if (!service?.publiclyExposed || service.domains.length === 0) return;
+    await this.routing.requestReconcile(service.serverId, workspaceId).catch(() => undefined);
+  }
+
   async markApplyResult(deploymentId: string, succeeded: boolean, errorMessage?: string) {
     const deployment = await this.prisma.deployment.findUnique({
       where: { id: deploymentId },
@@ -588,6 +603,7 @@ export class DeploymentsService {
           data: { currentDeploymentId: deploymentId, runtimeStatus: 'RUNNING', lastError: null },
         }),
       ]);
+      await this.requestRouteReconcile(deployment.serviceId, deployment.workspaceId);
       await this.notifications
         .notify({
           workspaceId: deployment.workspaceId,

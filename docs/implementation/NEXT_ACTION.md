@@ -1,12 +1,12 @@
 # Next Action
 
-Current phase: **08 — Networking, Domains, DNS and SSL (IN_PROGRESS)**
-Next task: **Traefik routing, ACME issuance and certificate UI**
+Current phase: **10 — Logs, Terminal, Monitoring and Notifications (IN_PROGRESS)**
+Next task: **Workload logs, terminal, metrics and alerts**
 
 ## Concrete next steps
 
-1. Phase 08: platform subdomains, Traefik route reconciliation, Pebble ACME issuance/renewal, custom certificates, exposure controls and routing tests.
-2. Phase 10: workload log ingestion/viewer, WebSocket terminal, Loki/Alloy/cAdvisor metrics, charts, alert evaluation and provider delivery.
+1. Phase 10: workload log ingestion/viewer, WebSocket terminal, Loki/Alloy/cAdvisor metrics, charts, alert evaluation and provider delivery.
+2. Phase 11: backup policies/adapters, encryption, restore pipeline, retention, UI and restore drills.
 3. Phase 11: backup policies/adapters, encryption, restore pipeline, retention, UI and restore drills.
 4. Phase 12: shared managed services (SQL Server, object storage allocations, quotas, suspension, migration, cost allocation).
 5. Phase 13: plans/entitlements, invoices, manual payments, renewal/grace, upgrades/refunds, billing UI and reconciliation.

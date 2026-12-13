@@ -40,6 +40,22 @@ const EnvSchema = z.object({
   PAYMENT_SIMULATOR_ENABLED: booleanFromEnv,
   PAYMENT_SIMULATOR_SECRET: z.string().min(16).optional(),
   DEV_EXPOSE_VERIFICATION_TOKEN: booleanFromEnv,
+  ACME_ENABLED: booleanFromEnv,
+  ACME_DIRECTORY_URL: z
+    .string()
+    .url()
+    .default('https://acme-staging-v02.api.letsencrypt.org/directory'),
+  ACME_EMAIL: z.string().default('admin@abarhost.local'),
+  ACME_CHALLENGE_TYPE: z.enum(['http', 'dns']).default('http'),
+  ACME_DNS_PROVIDER: z.enum(['manual', 'powerdns']).default('manual'),
+  ACME_ALLOW_MANUAL_DNS: booleanFromEnv,
+  ACME_INSECURE: booleanFromEnv,
+  ACME_SKIP_CHALLENGE_VERIFICATION: booleanFromEnv,
+  ACME_CHALLENGE_TARGET: z.string().optional(),
+  POWERDNS_API_URL: z.string().optional(),
+  POWERDNS_API_KEY: z.string().optional(),
+  POWERDNS_ZONE: z.string().optional(),
+  INTERNAL_JOBS_TOKEN: z.string().optional(),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

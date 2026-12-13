@@ -13,6 +13,9 @@ export class CsrfGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
     const request = context.switchToHttp().getRequest<Request>();
     if (request.path.startsWith('/api/agent/') || request.path.startsWith('/agent/')) return true;
+    // Internal maintenance jobs authenticate with a server-side token.
+    if (request.path.startsWith('/api/internal/') || request.path.startsWith('/internal/'))
+      return true;
     // Payment gateway callbacks are not browser-originated; the handler must
     // verify a signature and idempotency before mutating money.
     if (

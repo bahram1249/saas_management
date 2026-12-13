@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { OperationType, Prisma, ServiceKind } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.module';
 import { AuditService } from '../audit/audit.service';
@@ -10,6 +11,7 @@ import type { CreateServiceDto } from './services.dto';
 import { TemplatesService } from '../templates/templates.service';
 import { EncryptionService } from '../security/encryption.service';
 import { VariablesService } from '../variables/variables.service';
+import { RoutingService } from '../routing/routing.service';
 import type { CreateFromTemplateDto } from '../templates/templates.dto';
 
 interface Actor {
@@ -80,7 +82,69 @@ export class ServicesService {
     private readonly templates: TemplatesService,
     private readonly encryption: EncryptionService,
     private readonly variables: VariablesService,
+    private readonly routing: RoutingService,
+    private readonly config: ConfigService,
   ) {}
+
+  private async createPlatformSubdomain(
+    workspaceId: string,
+    serviceId: string,
+    slug: string,
+  ): Promise<void> {
+    const bases = this.routing.platformBaseDomains();
+    if (bases.length === 0) return;
+    const base = bases[0];
+    const label = `${slug}-${serviceId.slice(-6)}`
+      .toLowerCase()
+      .replace(/[^a-z0-9-]/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 63);
+    if (!label) return;
+    const fqdn = `${label}.${base}`;
+    try {
+      await this.prisma.domain.create({
+        data: {
+          workspaceId,
+          serviceId,
+          fqdn,
+          status: 'ACTIVE',
+          verificationToken: randomToken(18),
+          isPlatformSubdomain: true,
+          verifiedAt: new Date(),
+        },
+      });
+    } catch {
+      // A collision on the generated label is non-fatal; the service remains
+      // reachable through its container and custom domains.
+    }
+  }
+
+  async setExposure(actor: Actor, projectId: string, serviceId: string, publiclyExposed: boolean) {
+    const service = await this.prisma.service.findFirst({
+      where: { id: serviceId, workspaceId: actor.workspaceId, projectId, deletedAt: null },
+      select: { id: true, serverId: true, publiclyExposed: true },
+    });
+    if (!service) throw new AppException(ErrorCodes.SERVICE_NOT_FOUND, 'Service not found', 404);
+    const updated = await this.prisma.service.update({
+      where: { id: serviceId },
+      data: { publiclyExposed },
+      select: serviceSelect,
+    });
+    if (publiclyExposed) {
+      await this.createPlatformSubdomain(actor.workspaceId, serviceId, updated.slug);
+    }
+    await this.routing.requestReconcile(service.serverId, actor.workspaceId, actor.userId);
+    await this.audit.record({
+      workspaceId: actor.workspaceId,
+      actorUserId: actor.userId,
+      action: publiclyExposed ? 'service.exposed' : 'service.unexposed',
+      targetType: 'service',
+      targetId: serviceId,
+      metadata: { previous: service.publiclyExposed, publiclyExposed },
+    });
+    return mapService(updated);
+  }
 
   async list(workspaceId: string, projectId: string) {
     await this.requireProject(workspaceId, projectId);

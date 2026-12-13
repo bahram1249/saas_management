@@ -10,6 +10,8 @@ export interface CleanupResult {
   staleOperations: number;
   agentNonces: number;
   buildLogs: number;
+  staleDomains: number;
+  expiredCertificates: number;
 }
 
 /**
@@ -31,36 +33,56 @@ export async function runCleanup(
       (Number.isFinite(retentionDays) && retentionDays > 0 ? retentionDays : 30) * DAY_MS,
   );
 
-  const [sessions, resetTokens, invitations, staleOperations, agentNonces, buildLogs] =
-    await prisma.$transaction([
-      prisma.session.deleteMany({
-        where: {
-          OR: [{ expiresAt: { lt: sessionCutoff } }, { revokedAt: { lt: sessionCutoff } }],
-        },
-      }),
-      prisma.passwordResetToken.deleteMany({ where: { expiresAt: { lt: resetCutoff } } }),
-      prisma.invitation.deleteMany({
-        where: { expiresAt: { lt: invitationCutoff }, acceptedAt: null },
-      }),
-      prisma.operation.updateMany({
-        where: {
-          status: 'RUNNING',
-          OR: [{ startedAt: { lt: operationCutoff } }, { startedAt: null }],
-        },
-        data: {
-          status: 'FAILED',
-          progress: 0,
-          errorCode: 'OPERATION_TIMEOUT',
-          errorMessage: 'The agent did not report a result before the operation deadline.',
-          finishedAt: now,
-        },
-      }),
-      prisma.agentNonce.deleteMany({ where: { expiresAt: { lt: now } } }),
-      prisma.deployment.updateMany({
-        where: { createdAt: { lt: buildLogCutoff }, buildLog: { not: null } },
-        data: { buildLog: null },
-      }),
-    ]);
+  const domainCutoff = new Date(now.getTime() - 7 * DAY_MS);
+  const [
+    sessions,
+    resetTokens,
+    invitations,
+    staleOperations,
+    agentNonces,
+    buildLogs,
+    staleDomains,
+    expiredCertificates,
+  ] = await prisma.$transaction([
+    prisma.session.deleteMany({
+      where: {
+        OR: [{ expiresAt: { lt: sessionCutoff } }, { revokedAt: { lt: sessionCutoff } }],
+      },
+    }),
+    prisma.passwordResetToken.deleteMany({ where: { expiresAt: { lt: resetCutoff } } }),
+    prisma.invitation.deleteMany({
+      where: { expiresAt: { lt: invitationCutoff }, acceptedAt: null },
+    }),
+    prisma.operation.updateMany({
+      where: {
+        status: 'RUNNING',
+        OR: [{ startedAt: { lt: operationCutoff } }, { startedAt: null }],
+      },
+      data: {
+        status: 'FAILED',
+        progress: 0,
+        errorCode: 'OPERATION_TIMEOUT',
+        errorMessage: 'The agent did not report a result before the operation deadline.',
+        finishedAt: now,
+      },
+    }),
+    prisma.agentNonce.deleteMany({ where: { expiresAt: { lt: now } } }),
+    prisma.deployment.updateMany({
+      where: { createdAt: { lt: buildLogCutoff }, buildLog: { not: null } },
+      data: { buildLog: null },
+    }),
+    prisma.domain.deleteMany({
+      where: {
+        status: 'PENDING_VERIFICATION',
+        isPlatformSubdomain: false,
+        createdAt: { lt: domainCutoff },
+      },
+    }),
+    prisma.certificate.updateMany({
+      where: { status: 'ISSUED', expiresAt: { lt: now } },
+      data: { status: 'EXPIRED' },
+    }),
+  ]);
 
   return {
     sessions: sessions.count,
@@ -69,5 +91,7 @@ export async function runCleanup(
     staleOperations: staleOperations.count,
     agentNonces: agentNonces.count,
     buildLogs: buildLogs.count,
+    staleDomains: staleDomains.count,
+    expiredCertificates: expiredCertificates.count,
   };
 }

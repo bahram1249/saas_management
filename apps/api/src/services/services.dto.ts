@@ -1,4 +1,5 @@
 import { Transform } from 'class-transformer';
+import { IsBoolean } from 'class-validator';
 import {
   IsEnum,
   IsInt,
@@ -60,4 +61,9 @@ export class CreateServiceDto {
     message: 'runAsUser must be a user name or numeric uid',
   })
   runAsUser?: string;
+}
+
+export class SetExposureDto {
+  @IsBoolean()
+  publiclyExposed!: boolean;
 }

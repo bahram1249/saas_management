@@ -1,7 +1,7 @@
-import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { ServicesService } from './services.service';
-import { CreateServiceDto } from './services.dto';
+import { CreateServiceDto, SetExposureDto } from './services.dto';
 import { CreateFromTemplateDto } from '../templates/templates.dto';
 import { WorkspaceAccessGuard } from '../common/workspace-access.guard';
 import { MinRole } from '../common/decorators/min-role.decorator';
@@ -69,6 +69,23 @@ export class ServicesController {
     @Param('serviceId') serviceId: string,
   ) {
     return this.services.connectionInfo(workspace.id, projectId, serviceId);
+  }
+
+  @MinRole('DEVELOPER')
+  @Patch('services/:serviceId/exposure')
+  exposure(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentWorkspace() workspace: WorkspaceContext,
+    @Param('projectId') projectId: string,
+    @Param('serviceId') serviceId: string,
+    @Body() dto: SetExposureDto,
+  ) {
+    return this.services.setExposure(
+      this.actor(auth, workspace),
+      projectId,
+      serviceId,
+      dto.publiclyExposed,
+    );
   }
 
   @MinRole('DEVELOPER')

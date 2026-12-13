@@ -5,8 +5,9 @@ const trims = ({ value }: { value: unknown }) => (typeof value === 'string' ? va
 const lowers = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim().toLowerCase() : value;
 
-// ASCII FQDN with at least two labels. IDN domains must be punycoded by the client.
-const FQDN = /^(?=.{4,253}$)(?!-)[a-z0-9-]{1,63}(?<!-)(\.(?!-)[a-z0-9-]{1,63}(?<!-))+\.?$/;
+// ASCII FQDN with at least two labels; a leading * requests a wildcard.
+// IDN domains must be punycoded by the client.
+const FQDN = /^(\*\.)?(?=.{4,253}$)(?!-)[a-z0-9-]{1,63}(?<!-)(\.(?!-)[a-z0-9-]{1,63}(?<!-))+\.?$/;
 
 export class CreateDomainDto {
   @Transform(lowers)
@@ -21,4 +22,16 @@ export class CreateDomainDto {
   @MinLength(1)
   @MaxLength(80)
   serviceId?: string;
+}
+
+export class UploadCertificateDto {
+  @IsString()
+  @MinLength(100)
+  @MaxLength(30_000)
+  certPem!: string;
+
+  @IsString()
+  @MinLength(100)
+  @MaxLength(30_000)
+  keyPem!: string;
 }

@@ -10,6 +10,7 @@ import { AgentAuthGuard } from './agent-auth.guard';
 import { CurrentAgent } from './current-agent.decorator';
 import type { AgentContext } from './agent.types';
 import { OperationResultDto } from '../infrastructure/operation.dto';
+import { RoutingService } from '../routing/routing.service';
 
 @ApiTags('agent')
 @Public()
@@ -35,7 +36,13 @@ export class AgentGatewayController {
   constructor(
     private readonly agents: AgentService,
     private readonly deployments: DeploymentsService,
+    private readonly routing: RoutingService,
   ) {}
+
+  @Get('routes')
+  routes(@CurrentAgent() agent: AgentContext) {
+    return this.routing.routesForAgent(agent.serverId);
+  }
 
   @Post('heartbeat')
   @HttpCode(200)

@@ -10,6 +10,7 @@ import type { OperationResultDto } from '../infrastructure/operation.dto';
 import { VariablesService } from '../variables/variables.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { DeploymentsService } from '../deployments/deployments.service';
+import { RoutingService } from '../routing/routing.service';
 
 const PROTOCOL_VERSION = 1;
 const HEARTBEAT_SECONDS = 15;
@@ -22,6 +23,7 @@ export class AgentService {
     private readonly variables: VariablesService,
     private readonly notifications: NotificationsService,
     private readonly deployments: DeploymentsService,
+    private readonly routing: RoutingService,
   ) {}
 
   async enroll(dto: EnrollAgentDto) {

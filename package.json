@@ -57,7 +57,9 @@
     "test:e2e:acme": "bash infrastructure/scripts/local/test-acme.sh",
     "test:e2e:files:ui": "node infrastructure/scripts/verify-file-browser-ui.mjs",
     "test:e2e:notifications:ui": "node infrastructure/scripts/verify-notifications-ui.mjs",
-    "test:e2e:deployments:ui": "node infrastructure/scripts/verify-deployments-ui.mjs"
+    "test:e2e:deployments:ui": "node infrastructure/scripts/verify-deployments-ui.mjs",
+    "test:e2e:routing": "bash infrastructure/scripts/local/test-routing.sh",
+    "test:e2e:routing:ui": "node infrastructure/scripts/verify-routing-ui.mjs"
   },
   "devDependencies": {
     "concurrently": "9.2.1",

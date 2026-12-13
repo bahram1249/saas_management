@@ -4,6 +4,7 @@ import { Resolver } from 'node:dns/promises';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.module';
 import { AuditService } from '../audit/audit.service';
+import { RoutingService } from '../routing/routing.service';
 import { AppException, ErrorCodes } from '../common/app-exception';
 import { randomToken } from '../common/security';
 import type { CreateDomainDto } from './domains.dto';
@@ -36,11 +37,12 @@ export class DomainsService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly config: ConfigService,
+    private readonly routing: RoutingService,
   ) {}
 
   private verificationName(fqdn: string): string {
     const prefix = this.config.get<string>('DOMAIN_VERIFICATION_PREFIX') ?? '_abarhost';
-    return `${prefix}.${fqdn.replace(/\.$/, '')}`;
+    return `${prefix}.${fqdn.replace(/^\*\./, '').replace(/\.$/, '')}`;
   }
 
   // The token is a public DNS value, not a secret; keep it stable for the
@@ -61,7 +63,7 @@ export class DomainsService {
       .split(',')
       .map((value) => value.trim().toLowerCase())
       .filter(Boolean);
-    const normalized = fqdn.replace(/\.$/, '');
+    const normalized = fqdn.replace(/^\*\./, '').replace(/\.$/, '');
     if (bases.some((base) => normalized === base || normalized.endsWith(`.${base}`))) {
       throw new AppException(
         ErrorCodes.VALIDATION_FAILED,
@@ -146,6 +148,17 @@ export class DomainsService {
       data: { status: 'VERIFIED', verifiedAt: new Date() },
       select: { ...domainSelect, verificationToken: true },
     });
+    if (updated.serviceId) {
+      const service = await this.prisma.service.findUnique({
+        where: { id: updated.serviceId },
+        select: { serverId: true },
+      });
+      await this.routing.requestReconcile(
+        service?.serverId ?? null,
+        actor.workspaceId,
+        actor.userId,
+      );
+    }
     await this.audit.record({
       workspaceId: actor.workspaceId,
       actorUserId: actor.userId,
@@ -160,10 +173,15 @@ export class DomainsService {
   async remove(actor: Actor, domainId: string) {
     const domain = await this.prisma.domain.findFirst({
       where: { id: domainId, workspaceId: actor.workspaceId },
-      select: { id: true, fqdn: true, status: true },
+      select: { id: true, fqdn: true, status: true, service: { select: { serverId: true } } },
     });
     if (!domain) throw new AppException(ErrorCodes.DOMAIN_NOT_FOUND, 'Domain not found', 404);
     await this.prisma.domain.delete({ where: { id: domain.id } });
+    await this.routing.requestReconcile(
+      domain.service?.serverId ?? null,
+      actor.workspaceId,
+      actor.userId,
+    );
     await this.audit.record({
       workspaceId: actor.workspaceId,
       actorUserId: actor.userId,

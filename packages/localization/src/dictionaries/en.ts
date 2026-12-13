@@ -490,6 +490,26 @@ export const en: Record<DictionaryKey, string> = {
   'serviceDetail.domainDnsHint': 'Add this TXT record to your DNS provider, then verify.',
   'serviceDetail.domainRecordName': 'Record name',
   'serviceDetail.domainRecordValue': 'Record value',
+  'serviceDetail.publicRouting': 'Public routing',
+  'serviceDetail.publicRoutingOn': 'This service is reachable through its verified domains.',
+  'serviceDetail.publicRoutingOff':
+    'This service is reachable only on the private environment network.',
+  'serviceDetail.enableRouting': 'Enable public routing',
+  'serviceDetail.disableRouting': 'Disable public routing',
+  'serviceDetail.routingEnabled': 'Public routing enabled.',
+  'serviceDetail.routingDisabled': 'Public routing disabled.',
+  'serviceDetail.issueCertificate': 'Issue TLS certificate',
+  'serviceDetail.renewCertificate': 'Renew certificate',
+  'serviceDetail.customCertificate': 'Custom certificate',
+  'serviceDetail.customCertificateDesc':
+    'Upload a valid certificate and private key. The private key is stored encrypted.',
+  'serviceDetail.certificateIssued': 'TLS certificate issued.',
+  'serviceDetail.certificateUploaded': 'Custom certificate stored.',
+  'serviceDetail.uploadCertificate': 'Upload certificate',
+  'serviceDetail.certificatePem': 'Certificate (PEM)',
+  'serviceDetail.privateKeyPem': 'Private key (PEM)',
+  'serviceDetail.domainRoutingHint':
+    'Routing and TLS are applied after domain verification and enabling public routing.',
   'serviceDetail.domainRoutingPending':
     'After verification, traffic routing and TLS issuance are enabled in the next phase.',
   'serviceDetail.domainCreated': 'Domain claim created; add the DNS record.',
