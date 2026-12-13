@@ -486,6 +486,11 @@ export const en: Record<DictionaryKey, string> = {
   'market.select': 'Select',
   'market.selected': 'Selected service',
   'market.create': 'Create service',
+  'market.credentialsTitle': 'Service credentials',
+  'market.credentialsDesc': 'These values are shown once. Store them securely.',
+  'market.credentialsWarning':
+    'After closing this dialog the secrets are no longer shown; they are masked in later responses.',
+  'market.credentialsDone': 'I saved them',
   'market.created': 'Service created from template.',
   'market.empty': 'No enabled templates.',
   'servers.title': 'Servers',

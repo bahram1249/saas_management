@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-const apiVersion = "v1.43"
+const apiVersion = "v1.44"
 
 type Client struct {
 	http *http.Client
@@ -110,6 +110,17 @@ func (c *Client) PullImage(ctx context.Context, image string) error {
 	return nil
 }
 
+// ImageExists reports whether the image is already present locally. This lets
+// agents use prefetched/offline images instead of requiring a registry pull.
+func (c *Client) ImageExists(ctx context.Context, image string) bool {
+	err := c.do(ctx, http.MethodGet, "/images/"+url.PathEscape(image)+"/json", nil, nil)
+	if err == nil {
+		return true
+	}
+	var apiErr *APIError
+	return !(errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound)
+}
+
 func (c *Client) ImageDigest(ctx context.Context, image string) (string, error) {
 	var payload struct {
 		ID          string   `json:"Id"`
@@ -138,6 +149,7 @@ type ContainerSpec struct {
 	PidsLimit    int
 	InternalPort int
 	User         string
+	Command      []string
 	Labels       map[string]string
 	Env          []string
 	Mounts       []Mount
@@ -198,6 +210,7 @@ func (c *Client) EnsureContainer(ctx context.Context, spec ContainerSpec) (strin
 	}
 	body := map[string]any{
 		"Image":        spec.Image,
+		"Cmd":          spec.Command,
 		"Labels":       spec.Labels,
 		"Env":          spec.Env,
 		"ExposedPorts": exposed,

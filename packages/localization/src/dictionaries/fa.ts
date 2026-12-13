@@ -486,6 +486,12 @@ export const fa = {
   'market.select': 'انتخاب',
   'market.selected': 'سرویس انتخاب‌شده',
   'market.create': 'ایجاد سرویس',
+  'market.credentialsTitle': 'اطلاعات ورود سرویس',
+  'market.credentialsDesc':
+    'این مقادیر فقط یک بار نمایش داده می‌شوند؛ آن‌ها را در جای امن ذخیره کنید.',
+  'market.credentialsWarning':
+    'پس از بستن این پنجره، رمزها دیگر نمایش داده نمی‌شوند. متغیرهای محرمانه در پاسخ‌های بعدی ماسک هستند.',
+  'market.credentialsDone': 'ذخیره کردم',
   'market.created': 'سرویس از قالب ایجاد شد.',
   'market.empty': 'قالبی فعال نیست.',
   'servers.title': 'سرورها',

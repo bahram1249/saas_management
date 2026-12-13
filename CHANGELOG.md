@@ -5,6 +5,8 @@ All notable changes to AbarHost. Format follows Keep a Changelog; versions follo
 ## [Unreleased]
 
 ### Added
+- Stateful template provisioning: generated encrypted credentials shown once, XFS volume creation before container start, volume-ready operation gating, template startup commands, and non-root volume ownership handoff. Verified with a real PostgreSQL container and `psql` query on the Linux VM.
+- Agent Docker API v1.44 support and local-image reuse for offline/prefetched workloads.
 - Local ACME simulator profile (`infra:acme`) with Pebble + lego issuance E2E; certificate issuer/SAN/expiry verified. Challenge validation is bypassed and product/Traefik wiring remains.
 - Local backup object-storage profile (`infra:backup`) and `test:e2e:backup-storage`: real MinIO put/get/checksum/delete cycle. Product backup engine remains pending.
 - Local payment simulator: signed/expiring callbacks, exactly-once wallet credit, failed/cancelled-free settlement, billing summary and a customer wallet/top-up UI with browser E2E. Not a production gateway.

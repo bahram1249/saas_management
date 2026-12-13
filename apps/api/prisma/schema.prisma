@@ -243,6 +243,7 @@ model Service {
   storageMb       Int            @default(0)
   internalPort    Int?
   runAsUser       String?
+  command         String?
   healthPath      String?
   publiclyExposed Boolean        @default(false)
   currentDeploymentId String?

@@ -157,13 +157,6 @@ export class TemplatesService {
         409,
       );
     }
-    if (schema.volume && typeof schema.volume === 'object') {
-      throw new AppException(
-        ErrorCodes.TEMPLATE_REQUIRES_STORAGE,
-        'This template requires a persistent volume; database provisioning is available after the storage flow is finalized',
-        409,
-      );
-    }
     return {
       template,
       version: selected,

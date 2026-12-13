@@ -69,6 +69,7 @@ type ServiceConfig struct {
 	MemoryMB      int               `json:"memoryMb"`
 	InternalPort  int               `json:"internalPort"`
 	RunAsUser     string            `json:"runAsUser"`
+	Command       []string          `json:"command"`
 	ConfigVersion int               `json:"configVersion"`
 	Env           map[string]string `json:"env"`
 	Volumes       []Mount           `json:"volumes"`

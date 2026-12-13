@@ -1,13 +1,13 @@
 # Next Action
 
 Current phase: **06 — Service Marketplace and Runtime Management (IN_PROGRESS)**
-Next task: **Database template sequencing + generated credentials**
+Next task: **Node build/runtime configuration (Phase 09 dependency)**
 
 ## Concrete next steps
 
-1. Sequence stateful template provisioning: create service + volume operations, wait for volume READY, then enqueue `CREATE_SERVICE`; handle failure/cleanup without orphans.
-2. Generate database credentials server-side, encrypt them, expose connection strings; never store plaintext in operation payloads.
-3. Add safe startup command support for MinIO/other images (allowlisted per template).
+1. Finish TASK-06-006 by wiring Node/Nest/Next templates to the Phase 09 build engine; do not launch empty images.
+2. Add a MinIO service E2E and connection-string/reference exposure (Phase 07 TASK-07-009).
+3. Add admin template UI and final marketplace stepper polish.
 4. Enable PostgreSQL and verify a real database service on the Linux VM; keep SQL Server/MinIO licensing/availability explicit.
 5. Enroll the VM agent against the host control plane and run a real `CREATE_VOLUME` → `CREATE_SERVICE` journey inside the VM (closes BLK-010).
 6. Complete Phase 07 orphan reconciliation, protected-path/file-browser/service-reference tasks.

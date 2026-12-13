@@ -13,7 +13,7 @@ Counts are derived from task checklists in `docs/implementation/phases/`. Do not
 | 03 SaaS Core | COMPLETED | 12 | 12 | 23 API tests + browser journeys; tenant isolation verified |
 | 04 Infrastructure | COMPLETED | 12 | 12 | Real Go agent enrollment/heartbeat/probe/revoke; admin UI |
 | 05 Containers | COMPLETED | 9 | 10 | Real Docker lifecycle + limits + digest + failure/reconcile + UI; registry-credential scope deferred to 07 |
-| 06 Marketplace | IN_PROGRESS | 8 | 10 | Stateless templates + marketplace UI verified; DB/app templates deferred |
+| 06 Marketplace | IN_PROGRESS | 9 | 10 | Stateless + PostgreSQL credentials/volume sequencing verified; Node build config deferred to 09 |
 | 07 Storage/Config | IN_PROGRESS | 7 | 11 | Env + XFS/loopback quota + volume API/UI/resize + Docker/VM persistence verified; protected paths/file browser/orphan cleanup deferred |
 | 08 Networking/SSL | IN_PROGRESS | 1 | 10 | DNS TXT domain ownership + CoreDNS E2E verified; Traefik/ACME/UI pending |
 | 09 Deployment/CLI | NOT_STARTED | 0 | 10 | — |
@@ -27,7 +27,7 @@ Counts are derived from task checklists in `docs/implementation/phases/`. Do not
 | 17 Production Readiness | NOT_STARTED | 0 | 9 | — |
 | 18 Final Audit | NOT_STARTED | 0 | 7 | — |
 
-Overall: **82 / 194 tasks accepted** (42.3%). Percentages are task-count only.
+Overall: **83 / 194 tasks accepted** (42.8%). Percentages are task-count only.
 
 ## Verified in this session
 
@@ -52,6 +52,7 @@ Overall: **82 / 194 tasks accepted** (42.3%). Percentages are task-count only.
 - Billing: local payment simulator top-up (signed, expiring, idempotent callbacks) and wallet UI verified; plans/invoices/entitlements/real gateway remain.
 - Backup dependency: MinIO object storage put/get/checksum/delete verified; product backup/restore engine remains.
 - ACME simulator: Pebble issued a certificate to lego for `demo.abarhost.test`; SAN/issuer/expiry checked (`pnpm test:e2e:acme`). Challenge reachability is bypassed; Traefik/API issuance remains.
+- Stateful template E2E: PostgreSQL created an XFS volume first, waited for READY, generated/encrypted `POSTGRES_PASSWORD`, then ran a real container; `psql` returned `1`. Agent Docker API bumped to v1.44 and reuses local images.
 - Local storage persistence: XFS agent marker + container marker survived a real Lima VM reboot; quota enforcement remained active.
 
 ## Not yet implemented (do not claim)

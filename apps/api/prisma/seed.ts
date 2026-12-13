@@ -122,6 +122,8 @@ async function main(): Promise<void> {
       configSchema: {
         volume: { mountPath: '/var/lib/postgresql/data', sizeMb: 5120, required: true },
         secret: ['POSTGRES_PASSWORD'],
+        env: { POSTGRES_USER: 'abarhost', POSTGRES_DB: 'app' },
+        runAsUser: '70:70',
       },
       enabled: true,
     },
@@ -136,10 +138,11 @@ async function main(): Promise<void> {
       defaultMemoryMb: 512,
       defaultStorageMb: 10240,
       configSchema: {
-        requiresDeployment: true,
+        command: 'server /data',
         volume: { mountPath: '/data', sizeMb: 10240, required: true },
+        secret: ['MINIO_ROOT_USER', 'MINIO_ROOT_PASSWORD'],
       },
-      enabled: false,
+      enabled: true,
     },
     {
       key: 'sqlserver',

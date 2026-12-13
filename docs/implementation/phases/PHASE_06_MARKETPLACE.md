@@ -24,14 +24,14 @@ Validated JSON schemas; admin-managed; SQL Server licensing; no arbitrary script
 - [x] TASK-06-002 Initial template catalog and licensing review
 - [x] TASK-06-003 Template admin API/UI
 - [x] TASK-06-004 Service creation wizard and cost estimate
-- [ ] TASK-06-005 Credential generation and secret storage
+- [x] TASK-06-005 Credential generation and secret storage
 - [ ] TASK-06-006 Node.js build/runtime configuration
 - [x] TASK-06-007 Template-to-service provisioning
 - [x] TASK-06-008 Service cards and details pages
 - [x] TASK-06-009 Template availability and version selection
 - [x] TASK-06-010 Tests for template rendering and Node version behavior
 
-Task progress: 8/10 completed; database volume sequencing and Node build configuration are deferred (005/006).
+Task progress: 9/10 completed; Node build/runtime configuration (006) remains deferred to Phase 09.
 
 ## UI/UX Requirements
 
@@ -60,11 +60,15 @@ Template schema unit tests; provisioning integration; UI wizard E2E.
 - Template creation rejects storage-requiring templates (`TEMPLATE_REQUIRES_STORAGE`), deployment-requiring templates (`TEMPLATE_REQUIRES_DEPLOYMENT`), unknown versions, and disabled templates. SQL Server/MinIO remain disabled pending licensing/command support.
 - API suite: 29 tests pass across 9 files.
 - Admin template UI is not built yet; API exists.
+- Credential generation and stateful sequencing verified: PostgreSQL template created a 5 GiB XFS volume first, waited for `CREATE_VOLUME` to become READY, then created the container with generated `POSTGRES_PASSWORD` (SECRET, encrypted) and `POSTGRES_USER`/`POSTGRES_DB`; a real `psql` query returned `1` inside the VM. Secrets are returned once at creation and masked afterwards.
+- MinIO template now has an allowlisted `server /data` command and generated root credentials; the template is enabled (not yet E2E-run).
+- Agent Docker API version raised to `v1.44` (Docker 29 minimum) and existing local images are reused instead of forcing a registry pull; this fixed the Linux VM container path.
 
 
 ## Known Issues
 
-- Database templates (PostgreSQL/MinIO/SQL Server) cannot be created yet: volume provisioning and container creation need sequencing (volume READY before container), plus generated credentials/commands; SQL Server licensing unresolved.
+- SQL Server licensing remains unresolved; MinIO is enabled but has not completed a real object-storage service E2E.
+- Node/NestJS/Next.js still require the Phase 09 build/deployment engine.
 - Node.js/NestJS/Next.js templates require the Phase 09 build/deployment engine; creation is intentionally rejected rather than launching empty images.
 - MinIO needs a startup command (`server /data`); service command support is not implemented.
 - Marketplace is a two-step dialog, not the final polished stepper wizard; full polish in Phase 15.

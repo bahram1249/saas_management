@@ -224,6 +224,18 @@ func (m *Manager) Remove(ctx context.Context, workspaceID, volumeID string) erro
 	return nil
 }
 
+// Chown assigns volume ownership for images that must run as a non-root UID.
+func (m *Manager) Chown(workspaceID, volumeID string, uid, gid int) error {
+	path, err := m.MountPath(workspaceID, volumeID)
+	if err != nil {
+		return err
+	}
+	if err := os.Chown(path, uid, gid); err != nil {
+		return fmt.Errorf("chown volume: %w", err)
+	}
+	return nil
+}
+
 func (m *Manager) IsMounted(workspaceID, volumeID string) (bool, error) {
 	path, err := m.MountPath(workspaceID, volumeID)
 	if err != nil {

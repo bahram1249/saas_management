@@ -219,6 +219,7 @@ export class AgentService {
         memoryMb: true,
         internalPort: true,
         runAsUser: true,
+        command: true,
         configVersion: true,
       },
     });
@@ -243,6 +244,7 @@ export class AgentService {
       memoryMb: service.memoryMb,
       internalPort: service.internalPort ?? 0,
       runAsUser: service.runAsUser ?? '',
+      command: service.command ? service.command.split(/\s+/).filter(Boolean) : [],
       configVersion: resolved.configVersion,
       env: resolved.env,
       volumes: volumes
@@ -256,13 +258,21 @@ export class AgentService {
   }
 
   async nextOperation(serverId: string) {
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      const candidate = await this.prisma.operation.findFirst({
-        where: { serverId, status: 'PENDING' },
-        orderBy: { createdAt: 'asc' },
-        select: { id: true },
-      });
-      if (!candidate) return null;
+    const candidates = await this.prisma.operation.findMany({
+      where: { serverId, status: 'PENDING' },
+      orderBy: { createdAt: 'asc' },
+      take: 20,
+      select: { id: true, type: true, payload: true },
+    });
+    for (const candidate of candidates) {
+      const payload = (candidate.payload ?? {}) as Record<string, unknown>;
+      if (candidate.type === 'CREATE_SERVICE' && typeof payload.requiresVolumeId === 'string') {
+        const volume = await this.prisma.volume.findUnique({
+          where: { id: payload.requiresVolumeId },
+          select: { status: true },
+        });
+        if (!volume || volume.status !== 'READY') continue;
+      }
 
       const claimed = await this.prisma.operation.updateMany({
         where: { id: candidate.id, status: 'PENDING' },
@@ -361,6 +371,46 @@ export class AgentService {
       if (dto.status !== 'SUCCEEDED') {
         await this.prisma.volume.update({ where: { id: volume.id }, data: { status: 'FAILED' } });
         await this.releaseDiskMb(volume.serverId, volume.sizeMb);
+        const serviceId =
+          typeof payloadRecord?.serviceId === 'string' ? payloadRecord.serviceId : null;
+        if (serviceId) {
+          const service = await this.prisma.service.findUnique({
+            where: { id: serviceId },
+            select: { serverId: true, cpuMillicores: true, memoryMb: true },
+          });
+          await this.prisma.service.update({
+            where: { id: serviceId },
+            data: {
+              runtimeStatus: 'FAILED',
+              lastError: 'Persistent volume provisioning failed',
+            },
+          });
+          await this.prisma.operation.updateMany({
+            where: {
+              targetType: 'service',
+              targetId: serviceId,
+              type: 'CREATE_SERVICE',
+              status: { in: ['PENDING', 'RUNNING'] },
+            },
+            data: {
+              status: 'FAILED',
+              errorCode: 'VOLUME_PROVISION_FAILED',
+              errorMessage: 'Persistent volume provisioning failed',
+              finishedAt: new Date(),
+            },
+          });
+          if (service?.serverId) {
+            await this.prisma.infrastructureServer
+              .update({
+                where: { id: service.serverId },
+                data: {
+                  reservedCpuMillicores: { decrement: service.cpuMillicores },
+                  reservedMemoryMb: { decrement: service.memoryMb },
+                },
+              })
+              .catch(() => undefined);
+          }
+        }
         return;
       }
       await this.prisma.volume.update({ where: { id: volume.id }, data: { status: 'READY' } });
@@ -458,6 +508,17 @@ export class AgentService {
         where: { id: serviceId },
         data: { runtimeStatus: nextStatus, lastError: message },
       });
+      if (type === 'CREATE_SERVICE' && service.serverId) {
+        await this.prisma.infrastructureServer
+          .update({
+            where: { id: service.serverId },
+            data: {
+              reservedCpuMillicores: { decrement: service.cpuMillicores },
+              reservedMemoryMb: { decrement: service.memoryMb },
+            },
+          })
+          .catch(() => undefined);
+      }
       return;
     }
 

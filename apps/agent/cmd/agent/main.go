@@ -338,6 +338,22 @@ func createVolume(ctx context.Context, client *controlplane.Client, volumes *sto
 		report(client, operation.ID, "FAILED", nil, code, err.Error())
 		return
 	}
+	if owner := stringValue(operation.Payload, "runAsUser"); owner != "" {
+		parts := strings.SplitN(owner, ":", 2)
+		uid, uidErr := strconv.Atoi(parts[0])
+		gid := uid
+		if len(parts) == 2 {
+			gid, _ = strconv.Atoi(parts[1])
+		}
+		if uidErr != nil || uid < 0 || gid < 0 {
+			report(client, operation.ID, "FAILED", nil, "VOLUME_OWNER_INVALID", "Invalid volume owner")
+			return
+		}
+		if err := volumes.Chown(workspaceID, volumeID, uid, gid); err != nil {
+			report(client, operation.ID, "FAILED", nil, "VOLUME_CHOWN_FAILED", err.Error())
+			return
+		}
+	}
 	path, _ := volumes.MountPath(workspaceID, volumeID)
 	report(client, operation.ID, "SUCCEEDED", map[string]any{
 		"volumeId":     volumeID,
@@ -427,9 +443,11 @@ func createOrApplyService(ctx context.Context, client *controlplane.Client, dock
 		}
 	}
 
-	if err := dockerClient.PullImage(ctx, config.Image); err != nil {
-		report(client, operation.ID, "FAILED", nil, "IMAGE_PULL_FAILED", err.Error())
-		return
+	if !dockerClient.ImageExists(ctx, config.Image) {
+		if err := dockerClient.PullImage(ctx, config.Image); err != nil {
+			report(client, operation.ID, "FAILED", nil, "IMAGE_PULL_FAILED", err.Error())
+			return
+		}
 	}
 	imageDigest, digestErr := dockerClient.ImageDigest(ctx, config.Image)
 	if digestErr != nil {
@@ -443,6 +461,7 @@ func createOrApplyService(ctx context.Context, client *controlplane.Client, dock
 		PidsLimit:    512,
 		InternalPort: config.InternalPort,
 		User:         config.RunAsUser,
+		Command:      config.Command,
 		Labels: map[string]string{
 			"abarhost.managed":        "true",
 			"abarhost.workspace_id":   config.WorkspaceID,
@@ -598,7 +617,10 @@ func validateControlPlane(rawURL string) error {
 	if strings.HasPrefix(rawURL, "https://") {
 		return nil
 	}
-	if strings.HasPrefix(rawURL, "http://localhost") || strings.HasPrefix(rawURL, "http://127.0.0.1") {
+	if strings.HasPrefix(rawURL, "http://localhost") ||
+		strings.HasPrefix(rawURL, "http://127.0.0.1") ||
+		strings.HasPrefix(rawURL, "http://host.lima.internal") ||
+		strings.HasPrefix(rawURL, "http://host.docker.internal") {
 		return nil
 	}
 	return errors.New("control plane must use https:// outside localhost")

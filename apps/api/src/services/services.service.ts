@@ -8,11 +8,25 @@ import { randomSlug, slugify } from '../common/slug';
 import { PlacementService } from '../agents/placement.service';
 import type { CreateServiceDto } from './services.dto';
 import { TemplatesService } from '../templates/templates.service';
+import { EncryptionService } from '../security/encryption.service';
 import type { CreateFromTemplateDto } from '../templates/templates.dto';
 
 interface Actor {
   userId: string;
   workspaceId: string;
+}
+
+interface ProvisionEnv {
+  key: string;
+  value: string;
+  secret: boolean;
+}
+
+interface ProvisionOptions {
+  templateId?: string;
+  command?: string | null;
+  env?: ProvisionEnv[];
+  volume?: { sizeMb: number; mountPath: string } | null;
 }
 
 const serviceSelect = {
@@ -28,6 +42,7 @@ const serviceSelect = {
   memoryMb: true,
   internalPort: true,
   runAsUser: true,
+  command: true,
   healthPath: true,
   publiclyExposed: true,
   containerId: true,
@@ -61,6 +76,7 @@ export class ServicesService {
     private readonly audit: AuditService,
     private readonly placement: PlacementService,
     private readonly templates: TemplatesService,
+    private readonly encryption: EncryptionService,
   ) {}
 
   async list(workspaceId: string, projectId: string) {
@@ -87,7 +103,13 @@ export class ServicesService {
     return mapService(service);
   }
 
-  async create(actor: Actor, projectId: string, environmentId: string, dto: CreateServiceDto) {
+  async create(
+    actor: Actor,
+    projectId: string,
+    environmentId: string,
+    dto: CreateServiceDto,
+    options: ProvisionOptions = {},
+  ) {
     await this.requireEnvironment(actor.workspaceId, projectId, environmentId);
     const kind = dto.kind ?? 'CUSTOM';
     const role = kind === 'DATABASE' ? 'DATABASE' : 'APPLICATION';
@@ -136,6 +158,47 @@ export class ServicesService {
       );
     }
 
+    let reservedDiskMb = 0;
+    let volumeBackend: string | null = null;
+    if (options.volume) {
+      const server = await this.prisma.infrastructureServer.findUnique({
+        where: { id: reservedServerId },
+        select: { diskMb: true, volumeQuotaBackend: true, status: true },
+      });
+      if (
+        !server ||
+        server.status !== 'ONLINE' ||
+        (server.volumeQuotaBackend !== 'xfs-project' &&
+          server.volumeQuotaBackend !== 'loopback-ext4')
+      ) {
+        await this.releaseCapacity(reservedServerId, dto.cpuMillicores, dto.memoryMb);
+        throw new AppException(
+          ErrorCodes.QUOTA_UNSUPPORTED,
+          'The selected server has no verified storage quota backend',
+          409,
+        );
+      }
+      const reserved = await this.prisma.infrastructureServer.updateMany({
+        where: {
+          id: reservedServerId,
+          status: 'ONLINE',
+          volumeQuotaBackend: { in: ['xfs-project', 'loopback-ext4'] },
+          reservedDiskMb: { lte: server.diskMb - options.volume.sizeMb },
+        },
+        data: { reservedDiskMb: { increment: options.volume.sizeMb } },
+      });
+      if (reserved.count !== 1) {
+        await this.releaseCapacity(reservedServerId, dto.cpuMillicores, dto.memoryMb);
+        throw new AppException(
+          ErrorCodes.NO_CAPACITY,
+          'Server has insufficient disk capacity for the volume',
+          409,
+        );
+      }
+      reservedDiskMb = options.volume.sizeMb;
+      volumeBackend = server.volumeQuotaBackend;
+    }
+
     try {
       const slug = await this.uniqueSlug(environmentId, dto.name);
       const result = await this.prisma.$transaction(async (tx) => {
@@ -155,9 +218,66 @@ export class ServicesService {
             memoryMb: dto.memoryMb,
             internalPort: dto.internalPort ?? null,
             runAsUser: dto.runAsUser ?? null,
+            command: options.command ?? null,
             healthPath: dto.healthPath ?? null,
+            templateId: options.templateId ?? null,
           },
         });
+
+        for (const entry of options.env ?? []) {
+          await tx.environmentVariable.create({
+            data: {
+              workspaceId: actor.workspaceId,
+              scope: 'SERVICE',
+              scopeId: service.id,
+              key: entry.key,
+              valueEncrypted: this.encryption.encrypt(entry.value),
+              type: entry.secret ? 'SECRET' : 'PLAIN',
+              isProtected: entry.secret,
+              updatedById: actor.userId,
+            },
+          });
+        }
+
+        let volume: { id: string } | null = null;
+        if (options.volume) {
+          volume = await tx.volume.create({
+            data: {
+              workspaceId: actor.workspaceId,
+              serviceId: service.id,
+              serverId: reservedServerId,
+              name: 'data',
+              sizeMb: options.volume.sizeMb,
+              mountPath: options.volume.mountPath,
+              status: 'CREATING',
+              quotaBackend: volumeBackend,
+            },
+            select: { id: true },
+          });
+          await tx.operation.create({
+            data: {
+              workspaceId: actor.workspaceId,
+              serverId: reservedServerId,
+              actorUserId: actor.userId,
+              type: 'CREATE_VOLUME',
+              status: 'PENDING',
+              targetType: 'volume',
+              targetId: volume.id,
+              idempotencyKey: `create-volume:${volume.id}`,
+              correlationId: randomToken(12),
+              payload: {
+                volumeId: volume.id,
+                workspaceId: actor.workspaceId,
+                serviceId: service.id,
+                sizeMb: options.volume.sizeMb,
+                mountPath: options.volume.mountPath,
+                runAsUser: dto.runAsUser ?? '',
+                bootstrapServiceId: service.id,
+              } satisfies Prisma.InputJsonValue,
+            },
+          });
+        }
+
         const containerName = `abarhost-svc-${service.id}`;
         const updated = await tx.service.update({
           where: { id: service.id },
@@ -185,11 +305,12 @@ export class ServicesService {
               cpuMillicores: dto.cpuMillicores,
               memoryMb: dto.memoryMb,
               internalPort: dto.internalPort ?? 0,
+              ...(volume ? { requiresVolumeId: volume.id } : {}),
             } satisfies Prisma.InputJsonValue,
           },
           select: { id: true, status: true, type: true, createdAt: true },
         });
-        return { service: updated, operation };
+        return { service: updated, operation, volume };
       });
 
       await this.audit.record({
@@ -203,11 +324,35 @@ export class ServicesService {
           image: dto.image,
           serverId: reservedServerId,
           operationId: result.operation.id,
+          templateId: options.templateId ?? null,
+          volumeId: result.volume?.id ?? null,
+          credentialKeys: (options.env ?? [])
+            .filter((entry) => entry.secret)
+            .map((entry) => entry.key),
         },
       });
-      return { ...mapService(result.service), operationId: result.operation.id };
+      return {
+        ...mapService(result.service),
+        operationId: result.operation.id,
+        ...(result.volume ? { volumeId: result.volume.id } : {}),
+        ...((options.env ?? []).some((entry) => entry.secret)
+          ? {
+              credentials: (options.env ?? [])
+                .filter((entry) => entry.secret)
+                .map((entry) => ({ key: entry.key, value: entry.value })),
+            }
+          : {}),
+      };
     } catch (error) {
       await this.releaseCapacity(reservedServerId, dto.cpuMillicores, dto.memoryMb);
+      if (reservedDiskMb > 0) {
+        await this.prisma.infrastructureServer
+          .update({
+            where: { id: reservedServerId },
+            data: { reservedDiskMb: { decrement: reservedDiskMb } },
+          })
+          .catch(() => undefined);
+      }
       throw error;
     }
   }
@@ -222,16 +367,60 @@ export class ServicesService {
     const image = resolved.version.image;
     const cpuMillicores = dto.cpuMillicores ?? resolved.template.defaultCpuMillicores;
     const memoryMb = dto.memoryMb ?? resolved.template.defaultMemoryMb;
-    const created = await this.create(actor, projectId, environmentId, {
-      name: dto.name,
-      kind: resolved.category,
-      image,
-      cpuMillicores,
-      memoryMb,
-      internalPort: resolved.version.port ?? resolved.template.defaultPort ?? undefined,
-      runAsUser:
-        typeof resolved.schema.runAsUser === 'string' ? resolved.schema.runAsUser : undefined,
-    });
+
+    const env: ProvisionEnv[] = [];
+    if (resolved.schema.env && typeof resolved.schema.env === 'object') {
+      for (const [key, value] of Object.entries(resolved.schema.env as Record<string, unknown>)) {
+        if (typeof value === 'string' || typeof value === 'number') {
+          env.push({ key, value: String(value), secret: false });
+        }
+      }
+    }
+    const secretKeys = Array.isArray(resolved.schema.secret)
+      ? resolved.schema.secret.filter((value): value is string => typeof value === 'string')
+      : [];
+    for (const key of secretKeys) {
+      if (!env.some((entry) => entry.key === key)) {
+        env.push({ key, value: randomToken(24), secret: true });
+      }
+    }
+
+    const volumeConfig =
+      resolved.schema.volume && typeof resolved.schema.volume === 'object'
+        ? (resolved.schema.volume as Record<string, unknown>)
+        : null;
+    const volume =
+      volumeConfig && typeof volumeConfig.mountPath === 'string'
+        ? {
+            mountPath: volumeConfig.mountPath,
+            sizeMb:
+              typeof volumeConfig.sizeMb === 'number'
+                ? volumeConfig.sizeMb
+                : resolved.template.defaultStorageMb || 1024,
+          }
+        : null;
+
+    const created = await this.create(
+      actor,
+      projectId,
+      environmentId,
+      {
+        name: dto.name,
+        kind: resolved.category,
+        image,
+        cpuMillicores,
+        memoryMb,
+        internalPort: resolved.version.port ?? resolved.template.defaultPort ?? undefined,
+        runAsUser:
+          typeof resolved.schema.runAsUser === 'string' ? resolved.schema.runAsUser : undefined,
+      },
+      {
+        templateId: resolved.template.id,
+        command: typeof resolved.schema.command === 'string' ? resolved.schema.command : null,
+        env,
+        volume,
+      },
+    );
     return {
       ...created,
       templateKey: resolved.template.key,

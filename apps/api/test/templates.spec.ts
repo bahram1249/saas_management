@@ -19,7 +19,7 @@ const capabilities = {
   arch: 'arm64',
   os: 'linux/arm64',
   agentVersion: '0.1.0-test',
-  quotaBackend: 'unsupported',
+  quotaBackend: 'xfs-project',
 };
 
 function nonce() {
@@ -75,7 +75,7 @@ describe('Service templates and marketplace creation', () => {
       cpuCores: 4,
       memoryMb: 4096,
       diskMb: 50000,
-      roles: ['APPLICATION'],
+      roles: ['APPLICATION', 'DATABASE'],
     }).expect(201);
     const token = await post(
       admin,
@@ -140,24 +140,88 @@ describe('Service templates and marketplace creation', () => {
     expect(service.body.runtimeStatus).toBe('RUNNING');
   });
 
-  it('rejects storage/deployment templates and invalid versions', async () => {
+  it('generates credentials and waits for the volume before creating the container', async () => {
+    const key = `pg-${Date.now()}`;
     await post(admin, '/api/admin/templates', {
-      key: `db-${templateKey}`,
-      name: 'Test DB',
+      key,
+      name: 'Test PostgreSQL',
       category: 'DATABASE',
       description: 'Needs storage',
-      versions: [{ version: '16', image: 'postgres:16-alpine', port: 5432 }],
+      versions: [{ version: '16', image: 'postgres:16.6-alpine', port: 5432 }],
       defaultPort: 5432,
-      configSchema: { volume: { mountPath: '/data', sizeMb: 1024 } },
+      defaultStorageMb: 1024,
+      configSchema: {
+        volume: { mountPath: '/var/lib/postgresql/data', sizeMb: 1024 },
+        secret: ['POSTGRES_PASSWORD'],
+        env: { POSTGRES_USER: 'abarhost', POSTGRES_DB: 'app' },
+      },
       enabled: true,
     }).expect(201);
-    const storage = await post(
+
+    const created = await post(
       owner,
       `/api/workspaces/${workspaceId}/projects/${projectId}/environments/${environmentId}/services/from-template`,
-      { templateKey: `db-${templateKey}`, version: '16', name: 'DB' },
-    ).expect(409);
-    expect(storage.body.error.code).toBe('TEMPLATE_REQUIRES_STORAGE');
+      { templateKey: key, version: '16', name: 'Database' },
+    ).expect(201);
+    expect(created.body.volumeId).toBeTruthy();
+    const credential = created.body.credentials.find(
+      (item: { key: string }) => item.key === 'POSTGRES_PASSWORD',
+    );
+    expect(credential.value.length).toBeGreaterThan(20);
 
+    const stored = await prisma.environmentVariable.findFirstOrThrow({
+      where: { scopeId: created.body.id, key: 'POSTGRES_PASSWORD' },
+    });
+    expect(stored.type).toBe('SECRET');
+    expect(stored.valueEncrypted).not.toContain(credential.value);
+
+    const volumeOp = await request(httpServer as never)
+      .get('/api/agent/operations/next')
+      .set(signature(agentCredential))
+      .expect(200);
+    expect(volumeOp.body.type).toBe('CREATE_VOLUME');
+
+    const gated = await request(httpServer as never)
+      .get('/api/agent/operations/next')
+      .set(signature(agentCredential))
+      .expect(204);
+    expect(gated.body).toEqual({});
+
+    await request(httpServer as never)
+      .post(`/api/agent/operations/${volumeOp.body.id}/result`)
+      .set(signature(agentCredential))
+      .send({ status: 'SUCCEEDED', result: { mountPath: '/volumes/data' } })
+      .expect(200);
+
+    const serviceOp = await request(httpServer as never)
+      .get('/api/agent/operations/next')
+      .set(signature(agentCredential))
+      .expect(200);
+    expect(serviceOp.body.type).toBe('CREATE_SERVICE');
+
+    const config = await request(httpServer as never)
+      .get(`/api/agent/services/${created.body.id}/container-config`)
+      .set(signature(agentCredential))
+      .expect(200);
+    expect(config.body.env.POSTGRES_PASSWORD).toBe(credential.value);
+    expect(config.body.env.POSTGRES_USER).toBe('abarhost');
+    expect(config.body.volumes[0].destination).toBe('/var/lib/postgresql/data');
+
+    await request(httpServer as never)
+      .post(`/api/agent/operations/${serviceOp.body.id}/result`)
+      .set(signature(agentCredential))
+      .send({
+        status: 'SUCCEEDED',
+        result: { containerId: 'pg-container', state: 'running', configVersion: 1 },
+      })
+      .expect(200);
+    const detail = await owner
+      .get(`/api/workspaces/${workspaceId}/projects/${projectId}/services/${created.body.id}`)
+      .expect(200);
+    expect(detail.body.runtimeStatus).toBe('RUNNING');
+  });
+
+  it('rejects deployment templates and invalid versions', async () => {
     await post(admin, '/api/admin/templates', {
       key: `app-${templateKey}`,
       name: 'Test App',

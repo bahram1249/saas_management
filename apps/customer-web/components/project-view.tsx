@@ -29,6 +29,7 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  CodeValue,
   Dialog,
   EmptyState,
   FormField,
@@ -79,6 +80,10 @@ export function ProjectView({
   const [serviceOpen, setServiceOpen] = useState(false);
   const [marketOpen, setMarketOpen] = useState(false);
   const [selectedTemplate, setSelectedTemplate] = useState<ServiceTemplate | null>(null);
+  const [generatedCredentials, setGeneratedCredentials] = useState<{
+    name: string;
+    items: Array<{ key: string; value: string }>;
+  } | null>(null);
   const [templateVersion, setTemplateVersion] = useState('');
   const [marketName, setMarketName] = useState('');
   const [marketCpu, setMarketCpu] = useState('250');
@@ -120,7 +125,9 @@ export function ProjectView({
     setMarketError(null);
     setCreatingMarket(true);
     try {
-      await browserApi.post(
+      const created = await browserApi.post<{
+        credentials?: Array<{ key: string; value: string }>;
+      }>(
         `/workspaces/${workspaceId}/projects/${project.id}/environments/${serviceEnv}/services/from-template`,
         {
           templateKey: selectedTemplate.key,
@@ -130,6 +137,9 @@ export function ProjectView({
           memoryMb: Number(marketMemory),
         },
       );
+      if (created.credentials?.length) {
+        setGeneratedCredentials({ name: marketName.trim(), items: created.credentials });
+      }
       toast.success(t('market.created'));
       setMarketOpen(false);
       setSelectedTemplate(null);
@@ -700,6 +710,26 @@ export function ProjectView({
           </div>
         )}
       </Dialog>
+      <Dialog
+        open={generatedCredentials !== null}
+        onClose={() => setGeneratedCredentials(null)}
+        title={t('market.credentialsTitle')}
+        description={t('market.credentialsDesc')}
+        closeLabel={t('common.close')}
+        footer={
+          <Button onClick={() => setGeneratedCredentials(null)}>
+            {t('market.credentialsDone')}
+          </Button>
+        }
+      >
+        <div className="space-y-3">
+          <Alert variant="warning">{t('market.credentialsWarning')}</Alert>
+          {generatedCredentials?.items.map((item) => (
+            <CodeValue key={item.key} label={item.key} value={item.value} />
+          ))}
+        </div>
+      </Dialog>
+
       <Dialog
         open={serviceOpen}
         onClose={() => setServiceOpen(false)}
