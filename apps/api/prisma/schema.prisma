@@ -590,6 +590,8 @@ model EnvironmentVariable {
   key            String
   valueEncrypted String
   type           EnvVarType  @default(PLAIN)
+  referenceServiceId String?
+  referenceKey   String?
   isProtected    Boolean     @default(false)
   updatedById    String?
   createdAt      DateTime    @default(now())

@@ -426,7 +426,7 @@ func createOrApplyService(ctx context.Context, client *controlplane.Client, dock
 		MemoryMB:    config.MemoryMB,
 		MilliCPU:    config.CPUMillicores,
 		PidsLimit:   512,
-		NetworkMode: "bridge",
+		NetworkMode: config.NetworkName,
 		Mounts:      policyMounts,
 	}
 	if err := policy.Validate(policySpec); err != nil {
@@ -443,6 +443,10 @@ func createOrApplyService(ctx context.Context, client *controlplane.Client, dock
 		}
 	}
 
+	if err := dockerClient.EnsureNetwork(ctx, config.NetworkName); err != nil {
+		report(client, operation.ID, "FAILED", nil, "NETWORK_CREATE_FAILED", err.Error())
+		return
+	}
 	if !dockerClient.ImageExists(ctx, config.Image) {
 		if err := dockerClient.PullImage(ctx, config.Image); err != nil {
 			report(client, operation.ID, "FAILED", nil, "IMAGE_PULL_FAILED", err.Error())
@@ -462,6 +466,7 @@ func createOrApplyService(ctx context.Context, client *controlplane.Client, dock
 		InternalPort: config.InternalPort,
 		User:         config.RunAsUser,
 		Command:      config.Command,
+		NetworkMode:  config.NetworkName,
 		Labels: map[string]string{
 			"abarhost.managed":        "true",
 			"abarhost.workspace_id":   config.WorkspaceID,

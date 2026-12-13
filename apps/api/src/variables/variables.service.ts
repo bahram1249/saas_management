@@ -32,6 +32,8 @@ export class VariablesService {
         key: true,
         type: true,
         isProtected: true,
+        referenceServiceId: true,
+        referenceKey: true,
         updatedAt: true,
         valueEncrypted: true,
       },
@@ -39,7 +41,12 @@ export class VariablesService {
     return {
       items: items.map(({ valueEncrypted, ...variable }) => ({
         ...variable,
-        value: variable.type === 'SECRET' ? MASK : this.encryption.decrypt(valueEncrypted),
+        value:
+          variable.type === 'SECRET'
+            ? MASK
+            : variable.type === 'REFERENCE'
+              ? `${variable.referenceServiceId ?? ''}:${variable.referenceKey ?? ''}`
+              : this.encryption.decrypt(valueEncrypted),
         masked: variable.type === 'SECRET',
       })),
     };
@@ -48,12 +55,36 @@ export class VariablesService {
   async create(actor: Actor, dto: CreateVariableDto) {
     await this.requireScope(actor.workspaceId, dto.scope, dto.scopeId);
     const type = dto.type ?? 'PLAIN';
+    let referenceServiceId: string | null = null;
+    let referenceKey: string | null = null;
     if (type === 'REFERENCE') {
-      throw new AppException(
-        ErrorCodes.VARIABLE_TYPE_UNSUPPORTED,
-        'Reference variables are not available yet',
-        400,
-      );
+      if (!dto.referenceServiceId || !dto.referenceKey) {
+        throw new AppException(
+          ErrorCodes.VALIDATION_FAILED,
+          'referenceServiceId and referenceKey are required for a reference variable',
+          400,
+        );
+      }
+      if (dto.referenceServiceId === dto.scopeId && dto.scope === 'SERVICE') {
+        throw new AppException(
+          ErrorCodes.VARIABLE_REFERENCE_CYCLE,
+          'A service cannot reference itself',
+          400,
+        );
+      }
+      const target = await this.prisma.service.findFirst({
+        where: {
+          id: dto.referenceServiceId,
+          workspaceId: actor.workspaceId,
+          deletedAt: null,
+        },
+        select: { id: true },
+      });
+      if (!target) {
+        throw new AppException(ErrorCodes.SERVICE_NOT_FOUND, 'Referenced service not found', 404);
+      }
+      referenceServiceId = dto.referenceServiceId;
+      referenceKey = dto.referenceKey;
     }
     const existing = await this.prisma.environmentVariable.findUnique({
       where: { scope_scopeId_key: { scope: dto.scope, scopeId: dto.scopeId, key: dto.key } },
@@ -72,8 +103,10 @@ export class VariablesService {
         scope: dto.scope,
         scopeId: dto.scopeId,
         key: dto.key,
-        valueEncrypted: this.encryption.encrypt(dto.value),
+        valueEncrypted: this.encryption.encrypt(type === 'REFERENCE' ? '' : dto.value),
         type,
+        referenceServiceId,
+        referenceKey,
         isProtected: dto.isProtected ?? false,
         updatedById: actor.userId,
       },
@@ -84,6 +117,8 @@ export class VariablesService {
         key: true,
         type: true,
         isProtected: true,
+        referenceServiceId: true,
+        referenceKey: true,
         updatedAt: true,
       },
     });
@@ -96,7 +131,16 @@ export class VariablesService {
       targetId: variable.id,
       metadata: { key: dto.key, scope: dto.scope, type },
     });
-    return { ...variable, value: type === 'SECRET' ? MASK : dto.value, masked: type === 'SECRET' };
+    return {
+      ...variable,
+      value:
+        type === 'SECRET'
+          ? MASK
+          : type === 'REFERENCE'
+            ? `${referenceServiceId}:${referenceKey}`
+            : dto.value,
+      masked: type === 'SECRET',
+    };
   }
 
   async update(actor: Actor, variableId: string, dto: UpdateVariableDto) {
@@ -219,28 +263,64 @@ export class VariablesService {
     env: Record<string, string>;
     configVersion: number;
   }> {
-    const service = await this.prisma.service.findUnique({
+    const root = await this.prisma.service.findUnique({
       where: { id: serviceId },
       select: { projectId: true, environmentId: true, configVersion: true },
     });
-    if (!service) throw new AppException(ErrorCodes.SERVICE_NOT_FOUND, 'Service not found', 404);
-    const variables = await this.prisma.environmentVariable.findMany({
-      where: {
-        OR: [
-          { scope: 'PROJECT', scopeId: service.projectId },
-          { scope: 'ENVIRONMENT', scopeId: service.environmentId },
-          { scope: 'SERVICE', scopeId: serviceId },
-        ],
-      },
-      select: { scope: true, key: true, valueEncrypted: true },
-    });
-    const env: Record<string, string> = {};
-    for (const scope of ['PROJECT', 'ENVIRONMENT', 'SERVICE'] as const) {
-      for (const variable of variables.filter((item) => item.scope === scope)) {
-        env[variable.key] = this.encryption.decrypt(variable.valueEncrypted);
+    if (!root) throw new AppException(ErrorCodes.SERVICE_NOT_FOUND, 'Service not found', 404);
+
+    const cache = new Map<string, Record<string, string>>();
+    const resolve = async (id: string, stack: Set<string>): Promise<Record<string, string>> => {
+      const cached = cache.get(id);
+      if (cached) return cached;
+      if (stack.has(id)) {
+        throw new AppException(
+          ErrorCodes.VARIABLE_REFERENCE_CYCLE,
+          'Environment variable reference cycle detected',
+          409,
+        );
       }
-    }
-    return { env, configVersion: service.configVersion };
+      const service = await this.prisma.service.findUnique({
+        where: { id },
+        select: { projectId: true, environmentId: true },
+      });
+      if (!service) return {};
+      const variables = await this.prisma.environmentVariable.findMany({
+        where: {
+          OR: [
+            { scope: 'PROJECT', scopeId: service.projectId },
+            { scope: 'ENVIRONMENT', scopeId: service.environmentId },
+            { scope: 'SERVICE', scopeId: id },
+          ],
+        },
+        select: {
+          scope: true,
+          key: true,
+          valueEncrypted: true,
+          type: true,
+          referenceServiceId: true,
+          referenceKey: true,
+        },
+      });
+      const env: Record<string, string> = {};
+      const nextStack = new Set(stack).add(id);
+      for (const scope of ['PROJECT', 'ENVIRONMENT', 'SERVICE'] as const) {
+        for (const variable of variables.filter((item) => item.scope === scope)) {
+          if (variable.type === 'REFERENCE') {
+            if (!variable.referenceServiceId || !variable.referenceKey) continue;
+            const target = await resolve(variable.referenceServiceId, nextStack);
+            const value = target[variable.referenceKey];
+            if (value !== undefined) env[variable.key] = value;
+          } else {
+            env[variable.key] = this.encryption.decrypt(variable.valueEncrypted);
+          }
+        }
+      }
+      cache.set(id, env);
+      return env;
+    };
+
+    return { env: await resolve(serviceId, new Set()), configVersion: root.configVersion };
   }
 
   private async requireScope(workspaceId: string, scope: EnvVarScope, scopeId: string) {

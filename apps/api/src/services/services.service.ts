@@ -9,6 +9,7 @@ import { PlacementService } from '../agents/placement.service';
 import type { CreateServiceDto } from './services.dto';
 import { TemplatesService } from '../templates/templates.service';
 import { EncryptionService } from '../security/encryption.service';
+import { VariablesService } from '../variables/variables.service';
 import type { CreateFromTemplateDto } from '../templates/templates.dto';
 
 interface Actor {
@@ -77,6 +78,7 @@ export class ServicesService {
     private readonly placement: PlacementService,
     private readonly templates: TemplatesService,
     private readonly encryption: EncryptionService,
+    private readonly variables: VariablesService,
   ) {}
 
   async list(workspaceId: string, projectId: string) {
@@ -429,6 +431,49 @@ export class ServicesService {
         resolved.template.name === 'SQL Server'
           ? 'SQL Server production licensing required'
           : undefined,
+    };
+  }
+
+  async connectionInfo(workspaceId: string, projectId: string, serviceId: string) {
+    const service = await this.prisma.service.findFirst({
+      where: { id: serviceId, workspaceId, projectId, deletedAt: null },
+      select: { kind: true, containerName: true, internalPort: true },
+    });
+    if (!service) throw new AppException(ErrorCodes.SERVICE_NOT_FOUND, 'Service not found', 404);
+    const { env } = await this.variables.resolveForService(serviceId);
+    const host = service.containerName ?? '';
+    const port = service.internalPort ?? 0;
+    if (env.POSTGRES_PASSWORD) {
+      const username = env.POSTGRES_USER ?? 'postgres';
+      const database = env.POSTGRES_DB ?? 'postgres';
+      return {
+        kind: 'postgresql',
+        host,
+        port: port || 5432,
+        database,
+        username,
+        passwordEnv: 'POSTGRES_PASSWORD',
+        connectionString: `postgresql://${username}:\${POSTGRES_PASSWORD}@${host}:${port || 5432}/${database}`,
+        note: 'Inject POSTGRES_PASSWORD through a reference variable; the password is never returned by this API.',
+      };
+    }
+    if (env.MINIO_ROOT_PASSWORD) {
+      return {
+        kind: 's3',
+        host,
+        port: port || 9000,
+        accessKeyEnv: 'MINIO_ROOT_USER',
+        secretKeyEnv: 'MINIO_ROOT_PASSWORD',
+        endpoint: `http://${host}:${port || 9000}`,
+        note: 'Use the referenced root credentials; secrets are never returned by this API.',
+      };
+    }
+    return {
+      kind: service.kind,
+      host,
+      port,
+      envKeys: Object.keys(env).sort(),
+      note: 'No managed database connection profile is available for this service.',
     };
   }
 

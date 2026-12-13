@@ -197,6 +197,88 @@ describe('Scoped environment variables and apply config', () => {
     expect(after.runtimeStatus).toBe('RUNNING');
   });
 
+  it('resolves service references and exposes a masked connection profile', async () => {
+    const target = await post(
+      owner,
+      `/api/workspaces/${workspaceId}/projects/${projectId}/environments/${environmentId}/services`,
+      {
+        name: 'Reference DB',
+        kind: 'CUSTOM',
+        image: 'postgres:16.6-alpine',
+        cpuMillicores: 100,
+        memoryMb: 128,
+        internalPort: 5432,
+      },
+    ).expect(201);
+    await post(owner, `/api/workspaces/${workspaceId}/variables`, {
+      scope: 'SERVICE',
+      scopeId: target.body.id,
+      key: 'POSTGRES_PASSWORD',
+      value: 'reference-secret-value',
+      type: 'SECRET',
+    }).expect(201);
+    await post(owner, `/api/workspaces/${workspaceId}/variables`, {
+      scope: 'SERVICE',
+      scopeId: target.body.id,
+      key: 'POSTGRES_USER',
+      value: 'abarhost',
+    }).expect(201);
+    await post(owner, `/api/workspaces/${workspaceId}/variables`, {
+      scope: 'SERVICE',
+      scopeId: target.body.id,
+      key: 'POSTGRES_DB',
+      value: 'app',
+    }).expect(201);
+
+    const source = await post(
+      owner,
+      `/api/workspaces/${workspaceId}/projects/${projectId}/environments/${environmentId}/services`,
+      {
+        name: 'Reference App',
+        image: 'nginxinc/nginx-unprivileged:alpine',
+        cpuMillicores: 100,
+        memoryMb: 128,
+      },
+    ).expect(201);
+    const reference = await post(owner, `/api/workspaces/${workspaceId}/variables`, {
+      scope: 'SERVICE',
+      scopeId: source.body.id,
+      key: 'DATABASE_PASSWORD',
+      value: '',
+      type: 'REFERENCE',
+      referenceServiceId: target.body.id,
+      referenceKey: 'POSTGRES_PASSWORD',
+    }).expect(201);
+    expect(reference.body.type).toBe('REFERENCE');
+
+    const config = await request(httpServer as never)
+      .get(`/api/agent/services/${source.body.id}/container-config`)
+      .set(signature(agentCredential))
+      .expect(200);
+    expect(config.body.env.DATABASE_PASSWORD).toBe('reference-secret-value');
+
+    const connection = await owner
+      .get(
+        `/api/workspaces/${workspaceId}/projects/${projectId}/services/${target.body.id}/connection`,
+      )
+      .expect(200);
+    expect(connection.body.kind).toBe('postgresql');
+    expect(connection.body.passwordEnv).toBe('POSTGRES_PASSWORD');
+    expect(JSON.stringify(connection.body)).not.toContain('reference-secret-value');
+    expect(connection.body.connectionString).toContain('${POSTGRES_PASSWORD}');
+
+    const selfReference = await post(owner, `/api/workspaces/${workspaceId}/variables`, {
+      scope: 'SERVICE',
+      scopeId: source.body.id,
+      key: 'SELF',
+      value: '',
+      type: 'REFERENCE',
+      referenceServiceId: source.body.id,
+      referenceKey: 'DATABASE_PASSWORD',
+    }).expect(400);
+    expect(selfReference.body.error.code).toBe('VARIABLE_REFERENCE_CYCLE');
+  });
+
   it('imports .env content, updates values and enforces tenant scope', async () => {
     const imported = await post(owner, `/api/workspaces/${workspaceId}/variables/import`, {
       scope: 'PROJECT',

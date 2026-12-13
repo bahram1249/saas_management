@@ -61,6 +61,16 @@ export class ServicesController {
     return this.services.create(this.actor(auth, workspace), projectId, environmentId, dto);
   }
 
+  @MinRole('VIEWER')
+  @Get('services/:serviceId/connection')
+  connection(
+    @CurrentWorkspace() workspace: WorkspaceContext,
+    @Param('projectId') projectId: string,
+    @Param('serviceId') serviceId: string,
+  ) {
+    return this.services.connectionInfo(workspace.id, projectId, serviceId);
+  }
+
   @MinRole('DEVELOPER')
   @Post('services/:serviceId/apply-config')
   applyConfig(

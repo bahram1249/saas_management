@@ -28,11 +28,11 @@ Docker volume labels are not quota enforcement; use filesystem quotas/loopback w
 - [x] TASK-07-006 Scoped env vars and secret encryption
 - [x] TASK-07-007 .env import, bulk editing and masking
 - [x] TASK-07-008 Config revisions and apply/restart
-- [ ] TASK-07-009 Service references and connection strings
+- [x] TASK-07-009 Service references and connection strings — API/agent resolution and masked connection profiles verified
 - [x] TASK-07-010 Storage UI and confirmation flows — volume create/detach/delete/resize, quota states and confirmations
 - [ ] TASK-07-011 Quota/protection/secret tests — env encryption/precedence/apply tests pass; quota/protection blocked on Linux host
 
-Task progress: 7/11 completed (protected paths and file browser deferred; service references deferred; orphan reconciliation remains part of TASK-07-011).
+Task progress: 8/11 completed (protected paths, file browser and orphan reconciliation remain).
 
 ## UI/UX Requirements
 
@@ -70,12 +70,15 @@ Quota tests on real filesystem; archive traversal; env apply integration; UI sta
 - Failed `CREATE_VOLUME` results now release the reserved disk capacity instead of leaking it.
 - Offline provisioning verified: `ABARHOST_OFFLINE=1 pnpm infra:setup` installed cached APT packages, Docker and xfsprogs from the local artifact cache.
 - Storage UI now includes resize confirmation and polls `EXPANDING` volumes.
+- Reference variables implemented: service-to-service key references resolve recursively in agent config with cycle detection and tenant validation; the source service receives the referenced secret without exposing it through the variables API.
+- Connection profiles: `GET /services/:id/connection` returns PostgreSQL/S3 host/port/user/database and a connection string with a `${POSTGRES_PASSWORD}` placeholder, never the secret.
+- API suite: 45 tests pass, including reference resolution and masked connection profiles.
 
 ## Known Issues
 
 - XFS quota/resize and Docker/VM-restart persistence are verified in the Linux VM. Loopback-ext4 quota is verified only in a privileged Linux container; online ext4 resize lacks a dedicated local test.
 - Protected-path enforcement is deferred to Phase 09 because no deployment file-overwrite path exists yet.
-- File browser/upload/download, service references and orphan reconciliation are deferred to Phases 11/15 or the remaining Phase 07 task.
+- File browser/upload/download, protected-path enforcement and orphan reconciliation remain.
 - Agent must run as root for loop mounts; deployment docs updated.
 - Service reference variables (`REFERENCE`) are rejected with a stable error until service-reference resolution is implemented.
 - Applying config recreates the container; attached volumes are reread by the new container, but live workload zero-downtime is not claimed.

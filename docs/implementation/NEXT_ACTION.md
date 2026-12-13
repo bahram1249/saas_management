@@ -6,7 +6,7 @@ Next task: **Node build/runtime configuration (Phase 09 dependency)**
 ## Concrete next steps
 
 1. Finish TASK-06-006 by wiring Node/Nest/Next templates to the Phase 09 build engine; do not launch empty images.
-2. Add a MinIO service E2E and connection-string/reference exposure (Phase 07 TASK-07-009).
+2. Add a MinIO service E2E and finish protected paths/file browser/orphan reconciliation (Phase 07).
 3. Add admin template UI and final marketplace stepper polish.
 4. Enable PostgreSQL and verify a real database service on the Linux VM; keep SQL Server/MinIO licensing/availability explicit.
 5. Enroll the VM agent against the host control plane and run a real `CREATE_VOLUME` → `CREATE_SERVICE` journey inside the VM (closes BLK-010).

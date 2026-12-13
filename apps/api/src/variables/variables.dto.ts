@@ -39,6 +39,16 @@ export class CreateVariableDto {
   @IsOptional()
   @IsBoolean()
   isProtected?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  referenceServiceId?: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Z_][A-Z0-9_]{0,127}$/)
+  referenceKey?: string;
 }
 
 export class UpdateVariableDto {

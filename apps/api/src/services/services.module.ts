@@ -6,9 +6,10 @@ import { AuthModule } from '../auth/auth.module';
 import { AuditModule } from '../audit/audit.module';
 import { AgentsModule } from '../agents/agents.module';
 import { TemplatesModule } from '../templates/templates.module';
+import { VariablesModule } from '../variables/variables.module';
 
 @Module({
-  imports: [PrismaModule, AuthModule, AuditModule, AgentsModule, TemplatesModule],
+  imports: [PrismaModule, AuthModule, AuditModule, AgentsModule, TemplatesModule, VariablesModule],
   controllers: [ServicesController],
   providers: [ServicesService],
   exports: [ServicesService],

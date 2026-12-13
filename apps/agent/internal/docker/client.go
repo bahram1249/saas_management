@@ -150,6 +150,7 @@ type ContainerSpec struct {
 	InternalPort int
 	User         string
 	Command      []string
+	NetworkMode  string
 	Labels       map[string]string
 	Env          []string
 	Mounts       []Mount
@@ -208,6 +209,10 @@ func (c *Client) EnsureContainer(ctx context.Context, spec ContainerSpec) (strin
 		}
 		binds = append(binds, mount.Source+":"+mount.Destination+suffix)
 	}
+	networkMode := spec.NetworkMode
+	if networkMode == "" {
+		networkMode = "bridge"
+	}
 	body := map[string]any{
 		"Image":        spec.Image,
 		"Cmd":          spec.Command,
@@ -222,7 +227,7 @@ func (c *Client) EnsureContainer(ctx context.Context, spec ContainerSpec) (strin
 			"CapDrop":        []string{"ALL"},
 			"SecurityOpt":    []string{"no-new-privileges"},
 			"Privileged":     false,
-			"NetworkMode":    "bridge",
+			"NetworkMode":    networkMode,
 			"RestartPolicy":  map[string]any{"Name": "unless-stopped"},
 			"ReadonlyRootfs": false,
 			"Binds":          binds,
@@ -237,6 +242,28 @@ func (c *Client) EnsureContainer(ctx context.Context, spec ContainerSpec) (strin
 		return "", errors.New("docker did not return a container id")
 	}
 	return created.ID, nil
+}
+
+// EnsureNetwork creates a private bridge network for an environment. It is
+// idempotent and labels the network as platform-managed.
+func (c *Client) EnsureNetwork(ctx context.Context, name string) error {
+	if name == "" || !strings.HasPrefix(name, "abarhost-env-") {
+		return errors.New("network name must use the abarhost-env- prefix")
+	}
+	body := map[string]any{
+		"Name":   name,
+		"Driver": "bridge",
+		"Labels": map[string]string{"abarhost.managed": "true", "abarhost.scope": "environment"},
+	}
+	err := c.do(ctx, http.MethodPost, "/networks/create", body, nil)
+	if err == nil {
+		return nil
+	}
+	var apiErr *APIError
+	if errors.As(err, &apiErr) && apiErr.Status == http.StatusConflict {
+		return nil
+	}
+	return err
 }
 
 func (c *Client) Start(ctx context.Context, id string) error {

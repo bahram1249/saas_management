@@ -245,6 +245,7 @@ export class AgentService {
       internalPort: service.internalPort ?? 0,
       runAsUser: service.runAsUser ?? '',
       command: service.command ? service.command.split(/\s+/).filter(Boolean) : [],
+      networkName: `abarhost-env-${service.environmentId}`,
       configVersion: resolved.configVersion,
       env: resolved.env,
       volumes: volumes
